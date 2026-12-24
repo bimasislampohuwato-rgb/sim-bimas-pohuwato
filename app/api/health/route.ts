@@ -1,8 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 
-export const dynamic = 'force-dynamic';
-
 export async function GET() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -10,7 +8,7 @@ export async function GET() {
   if (!supabaseUrl || !supabaseAnonKey) {
     return NextResponse.json(
       { ok: false, status: 'misconfigured', error: 'Supabase env belum lengkap.' },
-      { status: 500 }
+      { status: 500, headers: { 'Cache-Control': 'no-store' } }
     );
   }
 
@@ -23,19 +21,22 @@ export async function GET() {
     if (error) {
       return NextResponse.json(
         { ok: false, status: 'error', timestamp: new Date().toISOString() },
-        { status: 503 }
+        { status: 503, headers: { 'Cache-Control': 'no-store' } }
       );
     }
 
-    return NextResponse.json({
-      ok: true,
-      status: 'up',
-      timestamp: new Date().toISOString(),
-    });
+    return NextResponse.json(
+      {
+        ok: true,
+        status: 'up',
+        timestamp: new Date().toISOString(),
+      },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
   } catch {
     return NextResponse.json(
       { ok: false, status: 'error', timestamp: new Date().toISOString() },
-      { status: 503 }
+      { status: 503, headers: { 'Cache-Control': 'no-store' } }
     );
   }
 }
