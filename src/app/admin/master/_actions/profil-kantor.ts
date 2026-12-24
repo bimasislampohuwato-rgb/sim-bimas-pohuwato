@@ -1,6 +1,7 @@
 'use server';
 
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { requireServerAdmin } from '@/lib/auth/api-auth';
 import { revalidatePath } from 'next/cache';
 import type { ProfilKantorData } from '@/components/master-data/types';
 
@@ -9,6 +10,9 @@ export async function saveProfilKantorRecord(
   id?: string | null,
   settingsKey?: string
 ): Promise<{ success: boolean; data?: ProfilKantorData | null; error?: string | null }> {
+  const auth = await requireServerAdmin();
+  if ('error' in auth) return { success: false, error: auth.error };
+
   try {
     const nowIso = new Date().toISOString();
     let savedRecord: ProfilKantorData | null = null;

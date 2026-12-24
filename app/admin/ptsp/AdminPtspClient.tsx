@@ -251,6 +251,39 @@ export default function AdminPtspClient({ initialData, initialError }: AdminPtsp
     }
   }, [kebimasKategori, kebimasNamaObjek, kebimasKecamatan, kebimasHasilInfo]);
 
+  const sendWhatsAppToPemohon = useCallback((item: PtspPermohonanItem, petugas: string, hpPetugas: string, suratTugas: string, catatan: string) => {
+    let phone = item.no_hp.trim();
+    if (phone.startsWith('0')) {
+      phone = '62' + phone.slice(1);
+    }
+
+    const trackingUrl =
+      `${window.location.origin}/ptsp/lacak?tiket=${encodeURIComponent(item.nomor_tiket)}`;
+
+    let pesan = `*PERMOHONAN PTSP SELESAI - KEMENAG POHUWATO*\n\n` +
+      `Halo Bpk/Ibu *${item.nama_pemohon}*,\n` +
+      `Permohonan layanan *${item.jenis_layanan}* dengan Nomor Tiket *${item.nomor_tiket}* telah *SELESAI* diproses.\n\n`;
+
+    if (petugas) {
+      pesan += `*Informasi Petugas Ditunjuk:*\n` +
+        `- Nama Petugas: *${petugas}*\n` +
+        (hpPetugas ? `- No WA Petugas: ${hpPetugas}\n` : '') +
+        (suratTugas ? `- Surat Tugas: ${suratTugas}\n` : '') +
+        `\n`;
+    }
+
+    if (catatan) {
+      pesan += `*Catatan Petugas:* ${catatan}\n\n`;
+    }
+
+    pesan += `Anda dapat memeriksa rincian lengkap melalui halaman lacak tiket:\n` +
+      `${trackingUrl}\n\n` +
+      `Terima kasih telah menggunakan layanan PTSP Online Bimas Islam Kantor Kementerian Agama Kabupaten Pohuwato.`;
+
+    const waUrl = `https://wa.me/${phone}?text=${encodeURIComponent(pesan)}`;
+    window.open(waUrl, '_blank');
+  }, []);
+
   const handleUpdateStatus = useCallback(async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedItem) return;
@@ -335,40 +368,7 @@ export default function AdminPtspClient({ initialData, initialError }: AdminPtsp
       setProcessing(false);
       triggerToast('error', 'Gagal Memperbarui', err?.message || 'Terjadi kesalahan.');
     }
-  }, [selectedItem, newStatus, catatanAdmin, petugasDitunjuk, noHpPetugas, linkSuratTugas, syncKebimas, kebimasKategori, kebimasNamaObjek, kebimasKecamatan, kebimasHasilInfo, triggerToast]);
-
-  const sendWhatsAppToPemohon = useCallback((item: PtspPermohonanItem, petugas: string, hpPetugas: string, suratTugas: string, catatan: string) => {
-    let phone = item.no_hp.trim();
-    if (phone.startsWith('0')) {
-      phone = '62' + phone.slice(1);
-    }
-
-    const trackingUrl =
-      `${window.location.origin}/ptsp/lacak?tiket=${encodeURIComponent(item.nomor_tiket)}`;
-
-    let pesan = `*PERMOHONAN PTSP SELESAI - KEMENAG POHUWATO*\n\n` +
-      `Halo Bpk/Ibu *${item.nama_pemohon}*,\n` +
-      `Permohonan layanan *${item.jenis_layanan}* dengan Nomor Tiket *${item.nomor_tiket}* telah *SELESAI* diproses.\n\n`;
-
-    if (petugas) {
-      pesan += `*Informasi Petugas Ditunjuk:*\n` +
-        `- Nama Petugas: *${petugas}*\n` +
-        (hpPetugas ? `- No WA Petugas: ${hpPetugas}\n` : '') +
-        (suratTugas ? `- Surat Tugas: ${suratTugas}\n` : '') +
-        `\n`;
-    }
-
-    if (catatan) {
-      pesan += `*Catatan Petugas:* ${catatan}\n\n`;
-    }
-
-    pesan += `Anda dapat memeriksa rincian lengkap melalui halaman lacak tiket:\n` +
-      `${trackingUrl}\n\n` +
-      `Terima kasih telah menggunakan layanan PTSP Online Bimas Islam Kantor Kementerian Agama Kabupaten Pohuwato.`;
-
-    const waUrl = `https://wa.me/${phone}?text=${encodeURIComponent(pesan)}`;
-    window.open(waUrl, '_blank');
-  }, []);
+  }, [selectedItem, newStatus, catatanAdmin, petugasDitunjuk, noHpPetugas, linkSuratTugas, syncKebimas, syncToKebimasislaman, sendWhatsAppToPemohon, triggerToast]);
 
   const getStatusBadge = (status: string) => {
     const val = status || 'Menunggu Verifikasi';

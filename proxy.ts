@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
+import { isAdminProfile } from '@/lib/auth/roles';
 
 export async function proxy(request: NextRequest) {
   const response = NextResponse.next({
@@ -31,10 +32,24 @@ export async function proxy(request: NextRequest) {
 
   const pathname = request.nextUrl.pathname;
   const isAuthPage = pathname === '/login';
+  const isApiRoute = pathname.startsWith('/api/');
+  const isPublicPtspRoute = pathname === '/ptsp/tambah' || pathname === '/ptsp/lacak';
   const isAdminRoute = pathname.startsWith('/admin');
 
-  // Redirect unauthenticated users to login
-  if (!user && !isAuthPage) {
+  // Return 401 JSON for unauthenticated API requests instead of HTML redirect
+  if (!user && isApiRoute) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: 'Unauthorized: silakan login terlebih dahulu.',
+        message: 'Unauthorized: silakan login terlebih dahulu.',
+      },
+      { status: 401 }
+    );
+  }
+
+  // Redirect unauthenticated users to login (allow login & public PTSP routes)
+  if (!user && !isAuthPage && !isPublicPtspRoute) {
     const url = request.nextUrl.clone();
     url.pathname = '/login';
     url.searchParams.set('redirect', pathname);
@@ -44,19 +59,37 @@ export async function proxy(request: NextRequest) {
   // Redirect authenticated users away from login
   if (user && isAuthPage) {
     const url = request.nextUrl.clone();
-    url.pathname = '/pegawai';
+    if (user.user_metadata?.must_change_password === true) {
+      url.pathname = '/akun';
+      url.searchParams.set('wajib_ganti_sandi', '1');
+    } else {
+      url.pathname = '/pegawai';
+    }
     return NextResponse.redirect(url);
   }
 
-  // Admin route protection: check role from profiles table
+  // Force users with temporary passwords to change their password before accessing app pages
+  if (
+    user &&
+    user.user_metadata?.must_change_password === true &&
+    !isApiRoute &&
+    pathname !== '/akun'
+  ) {
+    const url = request.nextUrl.clone();
+    url.pathname = '/akun';
+    url.searchParams.set('wajib_ganti_sandi', '1');
+    return NextResponse.redirect(url);
+  }
+
+  // Admin route protection: check role & jabatan_admin from profiles table
   if (user && isAdminRoute) {
     const { data: profile } = await supabase
       .from('profiles')
-      .select('role')
+      .select('role, jabatan_admin')
       .eq('id', user.id)
       .single();
 
-    if (!profile || (profile.role !== 'super_admin' && profile.role !== 'admin_kua' && profile.role !== 'admin_bimas')) {
+    if (!isAdminProfile(profile)) {
       const url = request.nextUrl.clone();
       url.pathname = '/pegawai';
       return NextResponse.redirect(url);

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase/client';
+import { formatNipEmail } from '@/lib/auth/roles';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -23,7 +24,7 @@ export default function LoginPage() {
     try {
       // Jika input tidak mengandung '@', anggap sebagai NIP dan konversi ke email internal
       const cleanInput = identifier.trim();
-      const loginEmail = cleanInput.includes('@') ? cleanInput : `${cleanInput}@simbimas.local`;
+      const loginEmail = cleanInput.includes('@') ? cleanInput : formatNipEmail(cleanInput);
 
       const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
         email: loginEmail,
@@ -34,6 +35,11 @@ export default function LoginPage() {
 
       const user = authData.user;
       if (!user) throw new Error('Gagal mendapatkan sesi pengguna.');
+
+      if (user.user_metadata?.must_change_password === true) {
+        router.push('/akun?wajib_ganti_sandi=1');
+        return;
+      }
 
       // Ambil profil lengkap beserta status jabatan_admin
       const { data: profileData, error: profileError } = await supabase

@@ -1,36 +1,64 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# SIM Bimas Islam — Kemenag Kab. Pohuwato
 
-## Getting Started
+Sistem Informasi Manajemen Seksi Bimbingan Masyarakat Islam Kantor Kementerian Agama Kabupaten Pohuwato.
 
-First, run the development server:
+## Modul Utama
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+- **Kepegawaian** (`/pegawai`): Daftar pegawai, detail, tambah/edit, serta impor data pegawai.
+- **PTSP (Pelayanan Terpadu Satu Pintu)** (`/ptsp`):
+  - Publik (tanpa login): Pengajuan permohonan (`/ptsp/tambah`) dan pelacakan status tiket (`/ptsp/lacak`, dengan masking PII).
+  - Admin (`/admin/ptsp`, `/admin/ptsp/layanan`): Verifikasi, penugasan petugas, notifikasi email/WhatsApp, dan master jenis layanan.
+- **Kebimasislaman** (`/admin/kebimasislaman`): Data Masjid/Mushalla, SDM Masjid, dan Arah Kiblat.
+- **Profil KUA** (`/kua/profil`) & **Master Data** (`/admin/master`).
+- **Manajemen Akun & Peran** (`/admin/users`): Pengelolaan akun pegawai berbasis NIP (`@kemenagpohuwato.go.id`), penetapan `admin_bimas`/`admin_kua`, dan reset kata sandi sementara acak unik.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Tech Stack
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- **Framework**: Next.js 16 (App Router, Turbopack), React 19, TypeScript 5
+- **Styling**: Tailwind CSS 4, Lucide React
+- **Auth & Database**: Supabase Auth + PostgreSQL (via `@supabase/ssr`, `@supabase/supabase-js`, dan Prisma)
+- **Email**: Nodemailer (SMTP)
+- **Testing**: Vitest & Testing Library
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Menjalankan Secara Lokal
 
-## Learn More
+1. Salin environment variable:
+   ```bash
+   cp .env.example .env
+   ```
+   Lalu lengkapi seluruh nilai Supabase, PostgreSQL, dan SMTP.
 
-To learn more about Next.js, take a look at the following resources:
+2. Instal dependensi:
+   ```bash
+   npm install
+   ```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+3. Generate Prisma Client:
+   ```bash
+   npm run prisma:generate
+   ```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+4. Jalankan server pengembangan:
+   ```bash
+   npm run dev
+   ```
 
-## Deploy on Vercel
+Buka [http://localhost:3000](http://localhost:3000).
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Skrip Tersedia
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+| Skrip | Fungsi |
+| :--- | :--- |
+| `npm run dev` | Menjalankan server pengembangan |
+| `npm run build` | Build produksi |
+| `npm run start` | Menjalankan server produksi |
+| `npm run lint` | Pemeriksaan ESLint |
+| `npm run test:run` | Menjalankan seluruh unit test Vitest sekali jalan |
+| `npx tsc --noEmit` | Pengecekan tipe TypeScript |
+
+## Catatan Keamanan
+
+- Jangan pernah commit file `.env` atau mengekspos `SUPABASE_SERVICE_ROLE_KEY` ke client component.
+- Seluruh *Server Actions* administratif wajib memanggil `requireServerAdmin()` atau `requireServerSuperAdmin()` dari `@/lib/auth/api-auth`.
+- Pastikan **Row Level Security (RLS)** di Supabase aktif pada seluruh tabel `public`.
+- Pembuatan akun baru dan reset kata sandi menghasilkan kata sandi sementara acak unik (`must_change_password: true`).

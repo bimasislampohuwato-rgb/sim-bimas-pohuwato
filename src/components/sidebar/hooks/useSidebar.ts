@@ -54,7 +54,14 @@ export function useSidebar(): SidebarState & SidebarActions {
   const [kuaLabel, setKuaLabel] = useState<string>('');
   const [activeSubMenu, setActiveSubMenu] = useState<MasjidMenuKey>('masjid');
   const [loadingRole, setLoadingRole] = useState(true);
-  const [moreOpen, setMoreOpen] = useState(false);
+  const [moreOpenPath, setMoreOpenPath] = useState<string | null>(null);
+  const moreOpen = moreOpenPath === pathname;
+  const setMoreOpen = useCallback(
+    (open: boolean) => {
+      setMoreOpenPath(open ? pathname : null);
+    },
+    [pathname]
+  );
   const [openMenus, setOpenMenus] = useState<{
     layananPublik: boolean;
     layananInternal: boolean;
@@ -71,24 +78,12 @@ export function useSidebar(): SidebarState & SidebarActions {
     manajemen: true,
   });
 
-  // Sync activeSubMenu from URL searchParams
-  useEffect(() => {
-    const queryMenu = searchParams?.get('menu') || null;
-    if (isMasjidMenuKey(queryMenu)) {
-      setActiveSubMenu(queryMenu);
-      return;
-    }
-    if (typeof window !== 'undefined') {
-      const winMenu = new URLSearchParams(window.location.search).get('menu');
-      if (isMasjidMenuKey(winMenu)) {
-        setActiveSubMenu(winMenu);
-        return;
-      }
-    }
-    if (pathname.startsWith('/admin/kebimasislaman')) {
-      setActiveSubMenu('masjid');
-    }
-  }, [pathname, searchParams]);
+  const queryMenu = searchParams?.get('menu') || null;
+  const resolvedSubMenu: MasjidMenuKey = isMasjidMenuKey(queryMenu)
+    ? queryMenu
+    : pathname.startsWith('/admin/kebimasislaman')
+      ? activeSubMenu
+      : 'masjid';
 
   // Listen for cross-tab/window menu changes
   useEffect(() => {
@@ -163,17 +158,11 @@ export function useSidebar(): SidebarState & SidebarActions {
     initSidebar();
   }, []);
 
-  // Auto-expand kebimasislaman menu on relevant paths
-  useEffect(() => {
-    setMoreOpen(false);
-    if (pathname.startsWith('/admin/kebimasislaman')) {
-      setOpenMenus((prev) => ({
-        ...prev,
-        dataKebimasislaman: true,
-        masjidNested: true,
-      }));
-    }
-  }, [pathname]);
+  const effectiveOpenMenus = {
+    ...openMenus,
+    dataKebimasislaman: openMenus.dataKebimasislaman || pathname.startsWith('/admin/kebimasislaman'),
+    masjidNested: openMenus.masjidNested || pathname.startsWith('/admin/kebimasislaman'),
+  };
 
   const toggleMenu = useCallback((menuKey: MenuKey) => {
     setOpenMenus((prev) => ({ ...prev, [menuKey]: !prev[menuKey] }));
@@ -212,11 +201,11 @@ export function useSidebar(): SidebarState & SidebarActions {
     logoUrl,
     activeMode,
     kuaLabel,
-    activeSubMenu,
+    activeSubMenu: resolvedSubMenu,
     loadingRole,
     moreOpen,
     pathname,
-    openMenus,
+    openMenus: effectiveOpenMenus,
     // Actions
     setActiveMode,
     setMoreOpen,

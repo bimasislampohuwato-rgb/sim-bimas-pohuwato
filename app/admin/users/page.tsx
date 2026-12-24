@@ -42,6 +42,45 @@ export default function UserManagementPage() {
     message: '',
   });
   const [massalInput, setMassalInput] = useState('');
+  const [tempPasswordsModal, setTempPasswordsModal] = useState<{
+    isOpen: boolean;
+    title: string;
+    items: Array<{ label: string; nip: string | null; temporaryPassword: string }>;
+  }>({
+    isOpen: false,
+    title: '',
+    items: [],
+  });
+
+  const handleCopyTempPasswords = async () => {
+    const text = tempPasswordsModal.items
+      .map((item) => `${item.nip || '-'} | ${item.label} | ${item.temporaryPassword}`)
+      .join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      triggerToast('success', 'Disalin', 'Daftar kata sandi sementara berhasil disalin ke clipboard.');
+    } catch {
+      triggerToast('error', 'Gagal Menyalin', 'Browser tidak mengizinkan penyalinan otomatis.');
+    }
+  };
+
+  const handleDownloadTempPasswordsCsv = () => {
+    const csvEscape = (val: string) => {
+      const safe = /^[=+\-@\t\r]/.test(val) ? `'${val}` : val;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
+    const header = 'NIP,Nama,Kata Sandi Sementara';
+    const rows = tempPasswordsModal.items.map((item) =>
+      [csvEscape(item.nip || '-'), csvEscape(item.label), csvEscape(item.temporaryPassword)].join(',')
+    );
+    const blob = new Blob([`${header}\n${rows.join('\n')}`], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `sandi-sementara-${Date.now()}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   // Modal Tambah Satuan
   const [showAddModal, setShowAddModal] = useState(false);
@@ -142,7 +181,20 @@ export default function UserManagementPage() {
     setProcessing(false);
 
     if (res.success) {
-      triggerToast('success', 'Akun Berhasil Dibuat', res.message);
+      triggerToast('success', 'Akun Berhasil Dibuat', 'Kata sandi sementara ditampilkan pada dialog.');
+      if (res.temporaryPassword) {
+        setTempPasswordsModal({
+          isOpen: true,
+          title: 'Kata Sandi Sementara Akun Baru',
+          items: [
+            {
+              label: selectedNamaBaru,
+              nip: selectedNip,
+              temporaryPassword: res.temporaryPassword,
+            },
+          ],
+        });
+      }
       setShowAddModal(false);
       setSelectedNip('');
       setSelectedNamaBaru('');
@@ -208,7 +260,7 @@ export default function UserManagementPage() {
       type: 'reset_single',
       title: 'Konfirmasi Reset Kata Sandi',
       message: `Apakah Anda yakin ingin mereset kata sandi milik "${nama}"?`,
-      subMessage: 'Kata sandi pengguna akan dikembalikan ke sandi bawaan sistem: Kemenag2026!',
+      subMessage: 'Kata sandi pengguna akan direset ke sandi sementara acak unik yang wajib segera diganti saat login.',
       userId,
       userName: nama,
     });
@@ -221,7 +273,7 @@ export default function UserManagementPage() {
       type: 'reset_massal',
       title: 'Reset Kata Sandi Massal',
       message: 'Apakah Anda benar-benar yakin ingin mereset seluruh kata sandi Pegawai & Admin?',
-      subMessage: 'Semua akun (kecuali Super Admin) akan dikembalikan ke password bawaan: Kemenag2026!',
+      subMessage: 'Semua akun (kecuali Super Admin) akan direset ke kata sandi sementara acak unik.',
     });
   };
 
@@ -231,7 +283,7 @@ export default function UserManagementPage() {
       type: 'buat_massal',
       title: 'Buat Akun Pegawai Secara Massal',
       message: `Sistem akan otomatis membuatkan akun login untuk ${pegawaiAvailable.length} pegawai yang belum memiliki akun.`,
-      subMessage: 'Setiap akun akan menggunakan NIP sebagai username dan password bawaan: Kemenag2026!',
+      subMessage: 'Setiap akun akan menggunakan NIP sebagai username dengan kata sandi sementara acak unik.',
     });
   };
 
@@ -259,7 +311,21 @@ export default function UserManagementPage() {
       setProcessing(false);
       setConfirmModal({ ...confirmModal, isOpen: false });
       if (res.success) {
-        triggerToast('success', 'Kata Sandi Direset', res.message);
+        triggerToast('success', 'Kata Sandi Direset', 'Kata sandi sementara ditampilkan pada dialog.');
+        if (res.temporaryPassword) {
+          const target = profiles.find((p) => p.id === confirmModal.userId);
+          setTempPasswordsModal({
+            isOpen: true,
+            title: 'Kata Sandi Sementara Hasil Reset',
+            items: [
+              {
+                label: confirmModal.userName || target?.nama_lengkap || 'Pengguna',
+                nip: target?.nip || null,
+                temporaryPassword: res.temporaryPassword,
+              },
+            ],
+          });
+        }
       } else {
         triggerToast('error', 'Gagal Reset Sandi', res.message);
       }
@@ -269,6 +335,20 @@ export default function UserManagementPage() {
       setConfirmModal({ ...confirmModal, isOpen: false });
       if (res.success) {
         triggerToast('success', 'Reset Massal Berhasil', res.message);
+        if (res.resetResults && res.resetResults.length > 0) {
+          setTempPasswordsModal({
+            isOpen: true,
+            title: `Daftar Kata Sandi Sementara (${res.resetResults.length} Akun)`,
+            items: res.resetResults.map((item) => {
+              const target = profiles.find((p) => p.id === item.id);
+              return {
+                label: target?.nama_lengkap || item.nip || item.id,
+                nip: item.nip,
+                temporaryPassword: item.temporaryPassword,
+              };
+            }),
+          });
+        }
       } else {
         triggerToast('error', 'Gagal Reset Massal', res.message);
       }
@@ -278,6 +358,17 @@ export default function UserManagementPage() {
       setConfirmModal({ ...confirmModal, isOpen: false });
       if (res.success) {
         triggerToast('success', 'Pembuatan Akun Massal Berhasil', res.message);
+        if (res.createdAccounts && res.createdAccounts.length > 0) {
+          setTempPasswordsModal({
+            isOpen: true,
+            title: `Daftar Akun Baru (${res.createdAccounts.length} Akun)`,
+            items: res.createdAccounts.map((item) => ({
+              label: item.nama,
+              nip: item.nip,
+              temporaryPassword: item.temporaryPassword,
+            })),
+          });
+        }
         router.refresh();
         await refreshAllData();
       } else {
@@ -390,7 +481,7 @@ export default function UserManagementPage() {
 
             <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 mb-6 text-xs text-blue-900 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2.5">
               <div className="leading-relaxed">
-                <span className="font-bold">ℹ️ Ketentuan Akun Otomatis:</span> Pegawai login menggunakan <strong>NIP</strong>. Password bawaan otomatis untuk akun baru & hasil reset adalah: <code className="bg-white px-2 py-0.5 rounded border border-blue-300 font-bold text-blue-700">Kemenag2026!</code>
+                <span className="font-bold">ℹ️ Ketentuan Akun Otomatis:</span> Pegawai login menggunakan <strong>NIP</strong>. Setiap akun baru & hasil reset mendapatkan <code className="bg-white px-2 py-0.5 rounded border border-blue-300 font-bold text-blue-700">sandi sementara acak unik</code> yang wajib segera diganti saat login pertama.
               </div>
               <div className="text-emerald-800 font-bold bg-emerald-100 px-3 py-1 rounded-lg border border-emerald-200 shrink-0">
                 Pegawai belum punya akun: {pegawaiAvailable.length} orang
@@ -604,7 +695,7 @@ export default function UserManagementPage() {
                   )}
 
                   <div className="bg-emerald-50 p-3 rounded-xl border border-emerald-200 text-xs text-emerald-800">
-                    💡 Akun akan dibuat otomatis menggunakan NIP sebagai username dan password default: <strong>Kemenag2026!</strong>
+                    💡 Akun akan dibuat otomatis menggunakan NIP sebagai username dan kata sandi sementara acak unik.
                   </div>
 
                   <div className="flex justify-end gap-2 pt-3 border-t">
@@ -715,6 +806,67 @@ export default function UserManagementPage() {
                   <button type="button" onClick={() => setConfirmModal({ ...confirmModal, isOpen: false })} className="flex-1 py-2.5 bg-gray-100 rounded-xl text-xs font-bold">Batal</button>
                   <button type="button" onClick={executeConfirmedAction} disabled={processing} className="flex-1 py-2.5 bg-red-600 text-white rounded-xl text-xs font-bold">
                     {processing ? 'Memproses...' : 'Ya, Lanjutkan'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* MODAL HASIL KATA SANDI SEMENTARA */}
+          {tempPasswordsModal.isOpen && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+              <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full p-6 max-h-[85vh] flex flex-col">
+                <div className="flex items-start justify-between gap-4 mb-3">
+                  <div>
+                    <h3 className="text-lg font-bold text-gray-900">{tempPasswordsModal.title}</h3>
+                    <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-1.5 mt-2">
+                      ⚠️ Simpan atau bagikan daftar ini sekarang. Kata sandi sementara hanya ditampilkan sekali dan wajib segera diganti saat pengguna login.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="overflow-y-auto border border-gray-200 rounded-xl flex-1 my-3">
+                  <table className="w-full text-xs">
+                    <thead className="bg-gray-50 sticky top-0">
+                      <tr>
+                        <th className="text-left px-3 py-2 font-semibold text-gray-600">NIP</th>
+                        <th className="text-left px-3 py-2 font-semibold text-gray-600">Nama</th>
+                        <th className="text-left px-3 py-2 font-semibold text-gray-600">Sandi Sementara</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {tempPasswordsModal.items.map((item, idx) => (
+                        <tr key={`${item.nip ?? item.label}-${idx}`}>
+                          <td className="px-3 py-2 font-mono text-gray-700">{item.nip || '-'}</td>
+                          <td className="px-3 py-2 text-gray-900 font-medium">{item.label}</td>
+                          <td className="px-3 py-2 font-mono font-bold text-emerald-700 select-all">{item.temporaryPassword}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="flex flex-wrap gap-2 justify-end pt-2 border-t border-gray-100">
+                  <button
+                    type="button"
+                    onClick={handleCopyTempPasswords}
+                    className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-xl text-xs font-bold"
+                  >
+                    Salin Semua
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDownloadTempPasswordsCsv}
+                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold"
+                  >
+                    Unduh CSV
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTempPasswordsModal({ isOpen: false, title: '', items: [] })}
+                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold"
+                  >
+                    Tutup
                   </button>
                 </div>
               </div>

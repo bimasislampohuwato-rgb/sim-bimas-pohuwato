@@ -1,3 +1,5 @@
+import Link from 'next/link';
+
 export default function NotFound() {
   return (
     <div className="min-h-screen bg-emerald-50 flex items-center justify-center p-6">
@@ -5,14 +7,13 @@ export default function NotFound() {
         <h1 className="text-6xl font-bold text-emerald-600">404</h1>
         <p className="text-lg text-gray-700">Halaman tidak ditemukan</p>
         <p className="text-sm text-gray-500">Halaman yang Anda cari tidak tersedia atau telah dipindahkan.</p>
-        <a
+        <Link
           href="/"
           className="inline-block px-6 py-2.5 bg-emerald-600 text-white rounded-lg text-sm font-medium hover:bg-emerald-700 transition"
         >
           Kembali ke Beranda
-        </a>
+        </Link>
       </div>
     </div>
   );
 }
-

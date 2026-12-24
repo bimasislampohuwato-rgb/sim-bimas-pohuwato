@@ -1,9 +1,20 @@
 'use server';
 
+import { randomBytes } from 'node:crypto';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { requireServerAdmin, requireServerSuperAdmin } from '@/lib/auth/api-auth';
+import { formatNipEmail } from '@/lib/auth/roles';
+
+function generateTemporaryPassword(): string {
+  // Menghasilkan kata sandi acak sementara yang cukup kuat dan mudah dibagikan
+  return `Km#${randomBytes(6).toString('base64url')}9!`;
+}
 
 // 1. Ambil daftar pegawai yang belum punya akun login di tabel profiles
 export async function getPegawaiTanpaAkun() {
+  const auth = await requireServerAdmin();
+  if ('error' in auth) return { success: false, message: auth.error, data: [] };
+
   try {
     const { data: pegawaiList, error: pegError } = await supabaseAdmin.from('pegawai').select('*');
     if (pegError) throw pegError;
@@ -21,8 +32,9 @@ export async function getPegawaiTanpaAkun() {
       }) || [];
 
     return { success: true, data: tanpaAkun };
-  } catch (error: any) {
-    return { success: false, message: error.message };
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Gagal mengambil daftar pegawai tanpa akun.';
+    return { success: false, message };
   }
 }
 
@@ -33,17 +45,23 @@ export async function createAkunPegawai(params: {
   jabatanAdmin?: string;
   kuaWilayah?: string;
 }) {
+  const auth = await requireServerSuperAdmin();
+  if ('error' in auth) return { success: false, message: auth.error };
+
   try {
-    const emailSimulasi = `${params.nip}@kemenagpohuwato.go.id`;
-    const passwordDefault = 'Kemenag2026!';
+    const emailSimulasi = formatNipEmail(params.nip);
+    const temporaryPassword = generateTemporaryPassword();
     const jabatanNormalized = params.jabatanAdmin || null;
     const kuaNormalized = jabatanNormalized === 'admin_kua' ? params.kuaWilayah || null : null;
 
     const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
       email: emailSimulasi,
-      password: passwordDefault,
+      password: temporaryPassword,
       email_confirm: true,
-      user_metadata: { nama_lengkap: params.namaLengkap },
+      user_metadata: {
+        nama_lengkap: params.namaLengkap,
+        must_change_password: true,
+      },
     });
 
     if (authError) throw authError;
@@ -61,14 +79,22 @@ export async function createAkunPegawai(params: {
 
     if (profError) throw profError;
 
-    return { success: true, message: `Akun untuk ${params.namaLengkap} berhasil dibuat.` };
-  } catch (error: any) {
-    return { success: false, message: error.message };
+    return {
+      success: true,
+      temporaryPassword,
+      message: `Akun untuk ${params.namaLengkap} berhasil dibuat. Kata sandi sementara: ${temporaryPassword} (wajib segera diganti saat login pertama).`,
+    };
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Gagal membuat akun pegawai.';
+    return { success: false, message };
   }
 }
 
 // 3. BUAT AKUN MASSAL OTOMATIS
 export async function createAkunMassalPegawai() {
+  const auth = await requireServerSuperAdmin();
+  if ('error' in auth) return { success: false, message: auth.error };
+
   try {
     const resTanpaAkun = await getPegawaiTanpaAkun();
     if (!resTanpaAkun.success || !resTanpaAkun.data || resTanpaAkun.data.length === 0) {
@@ -76,21 +102,24 @@ export async function createAkunMassalPegawai() {
     }
 
     const pegawaiList = resTanpaAkun.data;
-    let successCount = 0;
+    const createdAccounts: Array<{ nip: string; nama: string; temporaryPassword: string }> = [];
 
     for (const peg of pegawaiList) {
       const nip = peg.nip;
       const nama = peg.nama_lengkap || peg.nama_tanpa_gelar || 'Pegawai Kemenag';
       if (!nip) continue;
 
-      const emailSimulasi = `${nip}@kemenagpohuwato.go.id`;
-      const passwordDefault = 'Kemenag2026!';
+      const emailSimulasi = formatNipEmail(nip);
+      const temporaryPassword = generateTemporaryPassword();
 
       const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
         email: emailSimulasi,
-        password: passwordDefault,
+        password: temporaryPassword,
         email_confirm: true,
-        user_metadata: { nama_lengkap: nama },
+        user_metadata: {
+          nama_lengkap: nama,
+          must_change_password: true,
+        },
       });
 
       if (!authError && authData.user) {
@@ -104,13 +133,18 @@ export async function createAkunMassalPegawai() {
           jabatan_admin: null,
           kua_wilayah: null,
         });
-        successCount++;
+        createdAccounts.push({ nip, nama, temporaryPassword });
       }
     }
 
-    return { success: true, message: `Berhasil membuat ${successCount} akun login pegawai secara massal!` };
-  } catch (error: any) {
-    return { success: false, message: error.message };
+    return {
+      success: true,
+      createdAccounts,
+      message: `Berhasil membuat ${createdAccounts.length} akun login pegawai secara massal dengan kata sandi sementara unik.`,
+    };
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Gagal membuat akun massal.';
+    return { success: false, message };
   }
 }
 
@@ -121,6 +155,9 @@ export async function updateRolePegawai(params: {
   jabatanAdmin?: string;
   kuaWilayah?: string;
 }) {
+  const auth = await requireServerSuperAdmin();
+  if ('error' in auth) return { success: false, message: auth.error };
+
   try {
     const jabatanNormalized = params.jabatanAdmin || null;
     const kuaNormalized = jabatanNormalized === 'admin_kua' ? params.kuaWilayah || null : null;
@@ -137,57 +174,109 @@ export async function updateRolePegawai(params: {
       .single();
 
     if (error) throw error;
-    return { success: true, message: 'Hak akses Successfully diperbarui.', data };
-  } catch (error: any) {
-    return { success: false, message: error.message };
+    return { success: true, message: 'Hak akses berhasil diperbarui.', data };
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Gagal memperbarui hak akses.';
+    return { success: false, message };
   }
 }
 
 // 5. Reset Password Satuan
 export async function resetPasswordSingle(userId: string) {
+  const auth = await requireServerSuperAdmin();
+  if ('error' in auth) return { success: false, message: auth.error };
+
   try {
+    const { data: targetProfile } = await supabaseAdmin
+      .from('profiles')
+      .select('role')
+      .eq('id', userId)
+      .single();
+
+    if (targetProfile?.role === 'super_admin' && auth.user.id !== userId) {
+      return { success: false, message: 'Forbidden: tidak dapat mereset kata sandi super admin lain.' };
+    }
+
+    const temporaryPassword = generateTemporaryPassword();
     const { error } = await supabaseAdmin.auth.admin.updateUserById(userId, {
-      password: 'Kemenag2026!',
+      password: temporaryPassword,
+      user_metadata: { must_change_password: true },
     });
     if (error) throw error;
-    return { success: true, message: 'Kata sandi Successfully dikembalikan ke default: Kemenag2026!' };
-  } catch (error: any) {
-    return { success: false, message: error.message };
+
+    return {
+      success: true,
+      temporaryPassword,
+      message: `Kata sandi berhasil direset ke sandi sementara: ${temporaryPassword} (wajib segera diganti pengguna).`,
+    };
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Gagal mereset kata sandi.';
+    return { success: false, message };
   }
 }
 
 // 6. Reset Password Massal
 export async function resetPasswordMassal() {
+  const auth = await requireServerSuperAdmin();
+  if ('error' in auth) return { success: false, message: auth.error };
+
   try {
-    const { data: profiles, error: profError } = await supabaseAdmin.from('profiles').select('id, role');
+    const { data: profiles, error: profError } = await supabaseAdmin.from('profiles').select('id, nip, role');
     if (profError) throw profError;
 
-    let count = 0;
+    const resetResults: Array<{ id: string; nip: string | null; temporaryPassword: string }> = [];
     for (const p of profiles || []) {
       if (p.role === 'super_admin') continue;
+      const temporaryPassword = generateTemporaryPassword();
       const { error } = await supabaseAdmin.auth.admin.updateUserById(p.id, {
-        password: 'Kemenag2026!',
+        password: temporaryPassword,
+        user_metadata: { must_change_password: true },
       });
-      if (!error) count++;
+      if (!error) {
+        resetResults.push({ id: p.id, nip: p.nip ?? null, temporaryPassword });
+      }
     }
 
-    return { success: true, message: `Berhasil mereset kata sandi untuk ${count} akun pengguna!` };
-  } catch (error: any) {
-    return { success: false, message: error.message };
+    return {
+      success: true,
+      resetResults,
+      message: `Berhasil mereset kata sandi untuk ${resetResults.length} akun pengguna dengan sandi sementara unik.`,
+    };
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Gagal mereset kata sandi massal.';
+    return { success: false, message };
   }
 }
 
 // 7. Hapus Akun User
 export async function deleteAkunUser(userId: string) {
+  const auth = await requireServerSuperAdmin();
+  if ('error' in auth) return { success: false, message: auth.error };
+
   try {
+    if (auth.user.id === userId) {
+      return { success: false, message: 'Tidak dapat menghapus akun sendiri.' };
+    }
+
+    const { data: targetProfile } = await supabaseAdmin
+      .from('profiles')
+      .select('role')
+      .eq('id', userId)
+      .single();
+
+    if (targetProfile?.role === 'super_admin') {
+      return { success: false, message: 'Forbidden: akun super admin tidak dapat dihapus.' };
+    }
+
     const { error: authError } = await supabaseAdmin.auth.admin.deleteUser(userId);
     if (authError) throw authError;
 
     const { error: profError } = await supabaseAdmin.from('profiles').delete().eq('id', userId);
     if (profError) throw profError;
 
-    return { success: true, message: 'Akun login Successfully dihapus dari sistem.' };
-  } catch (error: any) {
-    return { success: false, message: error.message };
+    return { success: true, message: 'Akun login berhasil dihapus dari sistem.' };
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Gagal menghapus akun pengguna.';
+    return { success: false, message };
   }
 }

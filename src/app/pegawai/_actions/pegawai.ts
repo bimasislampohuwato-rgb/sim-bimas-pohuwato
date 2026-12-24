@@ -1,6 +1,7 @@
 'use server';
 
 import { createClient } from '@/lib/supabase/server';
+import { requireServerAdmin } from '@/lib/auth/api-auth';
 import { revalidatePath } from 'next/cache';
 
 export interface PegawaiItem {
@@ -95,6 +96,11 @@ export async function getPegawaiPageData(): Promise<{ data: PegawaiPageData | nu
 }
 
 export async function deletePegawai(id: string): Promise<{ success: boolean; error: string | null }> {
+  const auth = await requireServerAdmin();
+  if ('error' in auth) {
+    return { success: false, error: auth.error };
+  }
+
   const supabase = await createClient();
 
   try {

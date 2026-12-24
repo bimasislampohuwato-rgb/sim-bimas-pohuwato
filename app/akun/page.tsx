@@ -19,6 +19,7 @@ export default function PengaturanAkunPage() {
   const [previewUrl, setPreviewUrl] = useState('');
   const [passwordBaru, setPasswordBaru] = useState('');
   const [konfirmasiSandi, setKonfirmasiSandi] = useState('');
+  const [mustChangePassword, setMustChangePassword] = useState(false);
 
   const [toast, setToast] = useState<{ type: 'success' | 'error'; title: string; message: string } | null>(null);
 
@@ -28,6 +29,10 @@ export default function PengaturanAkunPage() {
       if (!user) {
         router.push('/login');
         return;
+      }
+
+      if (user.user_metadata?.must_change_password === true) {
+        setMustChangePassword(true);
       }
 
       const { data: prof } = await supabase.from('profiles').select('*').eq('id', user.id).single();
@@ -113,14 +118,28 @@ export default function PengaturanAkunPage() {
       })
       .eq('id', profile.id);
 
-    // 3. Update password jika diisi
+    // 3. Validasi & update password (wajib jika menggunakan kata sandi sementara)
+    if (mustChangePassword && !passwordBaru) {
+      triggerToast('error', 'Wajib Ganti Sandi', 'Anda masih menggunakan kata sandi sementara. Silakan buat kata sandi baru minimal 8 karakter.');
+      setProcessing(false);
+      return;
+    }
+
     if (passwordBaru) {
+      if (passwordBaru.length < 8) {
+        triggerToast('error', 'Sandi Terlalu Pendek', 'Kata sandi baru minimal 8 karakter.');
+        setProcessing(false);
+        return;
+      }
       if (passwordBaru !== konfirmasiSandi) {
         triggerToast('error', 'Konfirmasi Sandi Gagal', 'Password baru dan konfirmasi tidak cocok.');
         setProcessing(false);
         return;
       }
-      const { error: errAuth } = await supabase.auth.updateUser({ password: passwordBaru });
+      const { error: errAuth } = await supabase.auth.updateUser({
+        password: passwordBaru,
+        data: { must_change_password: false },
+      });
       if (errAuth) {
         triggerToast('error', 'Gagal Update Sandi', errAuth.message);
         setProcessing(false);
@@ -132,6 +151,14 @@ export default function PengaturanAkunPage() {
 
     if (errProf) {
       triggerToast('error', 'Gagal Memperbarui', errProf.message);
+    } else if (mustChangePassword && passwordBaru) {
+      setMustChangePassword(false);
+      setFotoUrl(finalFotoUrl);
+      setSelectedFile(null);
+      setPasswordBaru('');
+      setKonfirmasiSandi('');
+      triggerToast('success', 'Sandi Berhasil Diganti', 'Mengalihkan ke halaman utama...');
+      setTimeout(() => router.push('/pegawai'), 1000);
     } else {
       setFotoUrl(finalFotoUrl);
       setSelectedFile(null);
@@ -183,6 +210,15 @@ export default function PengaturanAkunPage() {
           <div className="max-w-3xl mx-auto">
             <h1 className="text-xl sm:text-2xl font-bold text-gray-900">Pengaturan Akun & Sandi Pribadi</h1>
             <p className="text-xs sm:text-sm text-gray-600 mt-1 mb-6">Kelola informasi profil, foto avatar, dan kata sandi login Anda</p>
+
+            {mustChangePassword && (
+              <div className="mb-6 bg-amber-50 border border-amber-300 text-amber-900 rounded-2xl p-4 text-xs sm:text-sm">
+                <p className="font-bold">⚠️ Wajib Ganti Kata Sandi Sementara</p>
+                <p className="mt-1">
+                  Anda sedang login menggunakan kata sandi sementara dari admin. Demi keamanan akun, silakan buat kata sandi baru minimal <strong>8 karakter</strong> sebelum melanjutkan ke fitur lainnya.
+                </p>
+              </div>
+            )}
 
             <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-5 sm:p-8">
               <form onSubmit={handleUpdateProfile} className="space-y-6">
@@ -258,15 +294,19 @@ export default function PengaturanAkunPage() {
 
                 {/* Ubah Password */}
                 <div className="pt-4 border-t border-gray-100 space-y-4">
-                  <h3 className="text-sm font-bold text-gray-900">🔑 Ubah Kata Sandi (Opsional)</h3>
+                  <h3 className="text-sm font-bold text-gray-900">
+                    🔑 Ubah Kata Sandi {mustChangePassword ? '(Wajib)' : '(Opsional)'}
+                  </h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Kata Sandi Baru</label>
                       <input
                         type="password"
+                        required={mustChangePassword}
+                        minLength={mustChangePassword ? 8 : undefined}
                         value={passwordBaru}
                         onChange={(e) => setPasswordBaru(e.target.value)}
-                        placeholder="Kosongkan jika tidak diubah"
+                        placeholder={mustChangePassword ? 'Minimal 8 karakter' : 'Kosongkan jika tidak diubah'}
                         className="w-full border border-gray-300 rounded-xl px-4 py-2.5 text-sm text-gray-900 placeholder:text-gray-400 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                       />
                     </div>
@@ -274,6 +314,8 @@ export default function PengaturanAkunPage() {
                       <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Konfirmasi Kata Sandi Baru</label>
                       <input
                         type="password"
+                        required={mustChangePassword}
+                        minLength={mustChangePassword ? 8 : undefined}
                         value={konfirmasiSandi}
                         onChange={(e) => setKonfirmasiSandi(e.target.value)}
                         placeholder="Ulangi sandi baru"

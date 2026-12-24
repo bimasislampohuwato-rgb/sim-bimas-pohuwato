@@ -1,6 +1,7 @@
 'use server';
 
 import { createClient } from '@/lib/supabase/server';
+import { requireServerAdmin } from '@/lib/auth/api-auth';
 import { revalidatePath } from 'next/cache';
 
 export interface PtspPermohonanItem {
@@ -33,14 +34,14 @@ export interface AdminPtspPageData {
 }
 
 export async function getAdminPtspPageData(): Promise<{ data: AdminPtspPageData | null; error: string | null }> {
+  const auth = await requireServerAdmin();
+  if ('error' in auth) {
+    return { data: null, error: auth.error };
+  }
+
   const supabase = await createClient();
 
   try {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) {
-      return { data: null, error: 'Unauthorized' };
-    }
-
     const [permohonanRes, layananRes] = await Promise.all([
       supabase
         .from('ptsp_permohonan')
@@ -77,6 +78,11 @@ export async function updateAdminPtspStatus(id: string, payload: {
   no_hp_petugas?: string | null;
   link_surat_tugas?: string | null;
 }): Promise<{ success: boolean; error: string | null }> {
+  const auth = await requireServerAdmin();
+  if ('error' in auth) {
+    return { success: false, error: auth.error };
+  }
+
   const supabase = await createClient();
 
   try {

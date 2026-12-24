@@ -174,20 +174,24 @@ export default function KebimasislamanClient({ initialData, initialError }: Kebi
   }, []);
 
   useEffect(() => {
-    try {
-      const savedMode =
-        localStorage.getItem('active_mode') || localStorage.getItem('activeRoleMode') || 'pegawai';
-      setActiveMode(savedMode);
-      const savedKec =
-        localStorage.getItem('kuaKecamatan') || localStorage.getItem('kua_wilayah') || '';
-      if (savedMode === 'admin_kua' && savedKec.trim()) {
-        setKuaKecamatanLock(savedKec.trim());
-      } else {
-        setKuaKecamatanLock(null);
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      try {
+        const savedMode =
+          localStorage.getItem('active_mode') || localStorage.getItem('activeRoleMode') || 'pegawai';
+        setActiveMode(savedMode);
+        const savedKec =
+          localStorage.getItem('kuaKecamatan') || localStorage.getItem('kua_wilayah') || '';
+        if (savedMode === 'admin_kua' && savedKec.trim()) {
+          setKuaKecamatanLock(savedKec.trim());
+        } else {
+          setKuaKecamatanLock(null);
+        }
+      } catch {
+        // ignore storage errors
       }
-    } catch {
-      // ignore storage errors
-    }
+    });
 
     if (typeof window !== 'undefined') {
       const syncFromQuery = (ev?: Event) => {
@@ -198,14 +202,21 @@ export default function KebimasislamanClient({ initialData, initialError }: Kebi
           setActiveSubMenu(menuParam);
         }
       };
-      syncFromQuery();
+      queueMicrotask(() => {
+        if (!cancelled) syncFromQuery();
+      });
       window.addEventListener('popstate', syncFromQuery);
       window.addEventListener('kebimasislaman:menu-change', syncFromQuery);
       return () => {
+        cancelled = true;
         window.removeEventListener('popstate', syncFromQuery);
         window.removeEventListener('kebimasislaman:menu-change', syncFromQuery);
       };
     }
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const loadAllData = useCallback(async () => {

@@ -2,6 +2,7 @@
 
 import { createClient } from '@/lib/supabase/server';
 import { prisma } from '@/lib/prisma';
+import { requireServerAdmin } from '@/lib/auth/api-auth';
 import { revalidatePath } from 'next/cache';
 
 export interface MasjidMushallaItem {
@@ -307,6 +308,11 @@ export async function saveProfilKua(formData: {
   kop_baris_3: string;
   kop_baris_4: string;
 }): Promise<{ success: boolean; error: string | null }> {
+  const auth = await requireServerAdmin();
+  if ('error' in auth) {
+    return { success: false, error: auth.error };
+  }
+
   if (!formData.namaKua.trim()) {
     return { success: false, error: 'Nama KUA wajib diisi.' };
   }

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { isAdminProfile, isSuperAdminProfile } from '@/lib/auth/roles';
 
 export interface ApiUser {
   id: string;
@@ -8,6 +9,7 @@ export interface ApiUser {
   jabatanAdmin: string | null;
   kuaWilayah: string | null;
   isAdmin: boolean;
+  isSuperAdmin: boolean;
 }
 
 function authError(message: string, status: number) {
@@ -27,10 +29,8 @@ export async function getApiUser(): Promise<ApiUser | null> {
     .eq('id', user.id)
     .single();
 
-  const isAdmin =
-    profile?.role === 'super_admin' ||
-    profile?.jabatan_admin === 'admin_bimas' ||
-    profile?.jabatan_admin === 'admin_kua';
+  const isAdmin = isAdminProfile(profile);
+  const isSuperAdmin = isSuperAdminProfile(profile);
 
   return {
     id: user.id,
@@ -39,6 +39,7 @@ export async function getApiUser(): Promise<ApiUser | null> {
     jabatanAdmin: profile?.jabatan_admin ?? null,
     kuaWilayah: profile?.kua_wilayah ?? null,
     isAdmin,
+    isSuperAdmin,
   };
 }
 
@@ -57,6 +58,36 @@ export async function requireApiAdmin(): Promise<{ user: ApiUser } | { response:
   }
   if (!user.isAdmin) {
     return { response: authError('Forbidden: membutuhkan hak akses admin.', 403) };
+  }
+  return { user };
+}
+
+export async function requireServerUser(): Promise<{ user: ApiUser } | { error: string }> {
+  const user = await getApiUser();
+  if (!user) {
+    return { error: 'Unauthorized: silakan login terlebih dahulu.' };
+  }
+  return { user };
+}
+
+export async function requireServerAdmin(): Promise<{ user: ApiUser } | { error: string }> {
+  const user = await getApiUser();
+  if (!user) {
+    return { error: 'Unauthorized: silakan login terlebih dahulu.' };
+  }
+  if (!user.isAdmin) {
+    return { error: 'Forbidden: membutuhkan hak akses admin.' };
+  }
+  return { user };
+}
+
+export async function requireServerSuperAdmin(): Promise<{ user: ApiUser } | { error: string }> {
+  const user = await getApiUser();
+  if (!user) {
+    return { error: 'Unauthorized: silakan login terlebih dahulu.' };
+  }
+  if (!user.isSuperAdmin) {
+    return { error: 'Forbidden: membutuhkan hak akses super admin.' };
   }
   return { user };
 }
