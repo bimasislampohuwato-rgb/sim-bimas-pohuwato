@@ -32,9 +32,15 @@ export async function proxy(request: NextRequest) {
 
   const pathname = request.nextUrl.pathname;
   const isAuthPage = pathname === '/login';
+  const isHealthRoute = pathname === '/api/health';
   const isApiRoute = pathname.startsWith('/api/');
   const isPublicPtspRoute = pathname === '/ptsp/tambah' || pathname === '/ptsp/lacak';
   const isAdminRoute = pathname.startsWith('/admin');
+
+  // Allow public health check endpoint for uptime monitoring
+  if (isHealthRoute) {
+    return response;
+  }
 
   // Return 401 JSON for unauthenticated API requests instead of HTML redirect
   if (!user && isApiRoute) {

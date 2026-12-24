@@ -1,0 +1,27 @@
+name: Supabase Keep-Alive
+
+on:
+  schedule:
+    # Berjalan setiap 3 hari pada pukul 00:00 UTC (08:00 WITA)
+    - cron: '0 0 */3 * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    name: Ping Health Endpoint
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Ping application health endpoint
+        env:
+          APP_HEALTH_URL: ${{ secrets.APP_HEALTH_URL }}
+        run: |
+          if [ -z "$APP_HEALTH_URL" ]; then
+            echo "Secret APP_HEALTH_URL belum diatur."
+            echo "Tambahkan di GitHub Repo -> Settings -> Secrets and variables -> Actions"
+            echo "Contoh nilai: https://domain-aplikasi-anda.vercel.app/api/health"
+            exit 1
+          fi
+          curl --fail --silent --show-error --max-time 30 "$APP_HEALTH_URL"
+          echo ""
+          echo "Keep-alive ping berhasil."
