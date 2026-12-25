@@ -1,7 +1,11 @@
 import Link from 'next/link';
-import { CalendarDays, Lock, PhoneCall, RefreshCw, ShieldCheck, Wrench } from 'lucide-react';
+import { CalendarDays, Lock, PhoneCall, ShieldCheck, Wrench } from 'lucide-react';
 import { getPublicRuntimeSettings } from '@/app/admin/pengaturan/_actions/system-controls';
-import { formatWitaSchedule } from '@/lib/settings/system-settings';
+import {
+  formatWitaSchedule,
+  isMaintenanceEffectivelyActive,
+} from '@/lib/settings/system-settings';
+import CheckStatusButton from './CheckStatusButton';
 
 interface MaintenancePageProps {
   searchParams: Promise<{ preview?: string }>;
@@ -10,12 +14,17 @@ interface MaintenancePageProps {
 export default async function MaintenancePage({ searchParams }: MaintenancePageProps) {
   const [settings, params] = await Promise.all([getPublicRuntimeSettings(), searchParams]);
   const isPreview = params?.preview === '1';
+  const isActive = isMaintenanceEffectivelyActive({
+    maintenanceMode: settings.maintenanceMode,
+    maintenanceAutoReopen: settings.maintenanceAutoReopen,
+    maintenanceEnd: settings.maintenanceEnd,
+  });
 
   return (
-    <div className="min-h-screen bg-[#061326] text-slate-100 flex flex-col items-center justify-center p-4 sm:p-6">
+    <div className="min-h-screen bg-gradient-to-br from-[#062e21] via-[#093d2c] to-[#042217] text-emerald-100 flex flex-col items-center justify-center p-4 sm:p-6">
       <div className="max-w-3xl w-full space-y-5">
         {isPreview && (
-          <div className="rounded-2xl bg-amber-950/50 border border-amber-500/40 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="rounded-2xl bg-amber-950/50 border border-amber-500/40 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 backdrop-blur-md">
             <p className="text-xs text-amber-200 leading-relaxed">
               <strong className="text-amber-300">👁️ Mode Pratinjau Super Admin</strong> — Beginilah tampilan yang akan dilihat pengguna saat Mode Pemeliharaan diaktifkan.
             </p>
@@ -28,11 +37,11 @@ export default async function MaintenancePage({ searchParams }: MaintenancePageP
           </div>
         )}
 
-        <div className="rounded-3xl bg-[#0d1f36] border border-slate-700/60 shadow-2xl overflow-hidden">
+        <div className="rounded-3xl bg-[#042217]/80 border border-emerald-800/70 shadow-2xl backdrop-blur-md overflow-hidden">
           {/* Header Kartu */}
-          <div className="px-6 sm:px-8 py-5 border-b border-slate-700/50 flex items-center justify-between gap-4">
+          <div className="px-6 sm:px-8 py-5 border-b border-emerald-900/70 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-11 h-11 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center overflow-hidden shrink-0">
+              <div className="w-11 h-11 rounded-xl bg-emerald-700/80 border border-emerald-500/30 flex items-center justify-center overflow-hidden shrink-0 shadow-inner">
                 {settings.logoUrl ? (
                   <img
                     src={settings.logoUrl}
@@ -47,7 +56,7 @@ export default async function MaintenancePage({ searchParams }: MaintenancePageP
                 <p className="text-sm font-extrabold tracking-wide text-white truncate">
                   SIM Bimas Islam
                 </p>
-                <p className="text-[11px] text-slate-400 truncate">
+                <p className="text-[11px] text-emerald-300 truncate">
                   Kantor Kementerian Agama Kab. Pohuwato
                 </p>
               </div>
@@ -69,28 +78,28 @@ export default async function MaintenancePage({ searchParams }: MaintenancePageP
               <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
                 {settings.maintenanceTitle}
               </h1>
-              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed whitespace-pre-line">
+              <p className="text-xs sm:text-sm text-emerald-100/80 leading-relaxed whitespace-pre-line">
                 {settings.maintenanceMessage}
               </p>
             </div>
 
             {/* Kotak Jadwal Pemeliharaan */}
-            <div className="rounded-2xl bg-[#09182b] border border-slate-700/60 p-5 text-left space-y-3 max-w-2xl mx-auto">
+            <div className="rounded-2xl bg-[#062e21]/80 border border-emerald-800/70 p-5 text-left space-y-3 max-w-2xl mx-auto">
               <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-emerald-400">
                 <CalendarDays className="w-4 h-4" />
                 Jadwal Pemeliharaan Layanan
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="rounded-xl bg-[#0d1f36] border border-slate-700/50 p-4">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                <div className="rounded-xl bg-[#042217]/80 border border-emerald-800/60 p-4">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-300/80">
                     Mulai Pemeliharaan
                   </p>
                   <p className="text-xs sm:text-sm font-bold text-white mt-1.5 leading-snug">
                     {formatWitaSchedule(settings.maintenanceStart)}
                   </p>
                 </div>
-                <div className="rounded-xl bg-[#0d1f36] border border-slate-700/50 p-4">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                <div className="rounded-xl bg-[#042217]/80 border border-emerald-800/60 p-4">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-300/80">
                     Estimasi Selesai
                   </p>
                   <p className="text-xs sm:text-sm font-bold text-emerald-400 mt-1.5 leading-snug">
@@ -106,7 +115,7 @@ export default async function MaintenancePage({ searchParams }: MaintenancePageP
                   href={`https://wa.me/${settings.maintenanceContact.replace(/[^0-9]/g, '').replace(/^0/, '62')}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/5 hover:bg-white/10 border border-slate-600/60 text-xs text-slate-200 transition"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-900/60 hover:bg-emerald-800/70 border border-emerald-700/60 text-xs text-emerald-100 transition"
                 >
                   <PhoneCall className="w-3.5 h-3.5 text-emerald-400" />
                   <span>
@@ -117,25 +126,22 @@ export default async function MaintenancePage({ searchParams }: MaintenancePageP
             )}
 
             <div className="pt-2">
-              <Link
-                href="/"
-                className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs sm:text-sm shadow-lg shadow-emerald-500/20 transition"
-              >
-                <RefreshCw className="w-4 h-4" />
-                Cek Status Aplikasi
-              </Link>
+              <CheckStatusButton
+                initialActive={isActive}
+                maintenanceEnd={settings.maintenanceEnd}
+              />
             </div>
           </div>
 
           {/* Footer Kartu */}
-          <div className="px-6 sm:px-8 py-4 border-t border-slate-700/50 bg-[#09182b]/70 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-slate-400">
+          <div className="px-6 sm:px-8 py-4 border-t border-emerald-900/70 bg-[#042217] flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-emerald-300/70">
             <span className="inline-flex items-center gap-1.5">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
               Terima kasih atas pengertian & kerja sama Bapak/Ibu.
             </span>
             <Link
               href="/login"
-              className="inline-flex items-center gap-1.5 text-slate-300 hover:text-white font-semibold transition"
+              className="inline-flex items-center gap-1.5 text-emerald-200 hover:text-white font-semibold transition"
             >
               <Lock className="w-3.5 h-3.5" />
               Login Khusus Super Admin

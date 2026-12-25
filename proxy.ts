@@ -39,7 +39,7 @@ export async function proxy(request: NextRequest) {
   const isAuthPage = pathname === '/login';
   const isHomePage = pathname === '/';
   const isMaintenancePage = pathname === '/maintenance';
-  const isHealthRoute = pathname === '/api/health';
+  const isHealthRoute = pathname === '/api/health' || pathname === '/api/maintenance-status';
   const isApiRoute = pathname.startsWith('/api/');
   const isPublicPtspRoute = pathname === '/ptsp/tambah' || pathname === '/ptsp/lacak';
   const isAdminRoute = pathname.startsWith('/admin');
