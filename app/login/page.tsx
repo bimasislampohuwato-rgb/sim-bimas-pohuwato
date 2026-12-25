@@ -1,12 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase/client';
 import { formatNipEmail } from '@/lib/auth/roles';
 
 export default function LoginPage() {
-  const router = useRouter();
   const [identifier, setIdentifier] = useState(''); // Bisa NIP atau Email
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -37,7 +35,7 @@ export default function LoginPage() {
       if (!user) throw new Error('Gagal mendapatkan sesi pengguna.');
 
       if (user.user_metadata?.must_change_password === true) {
-        router.push('/akun?wajib_ganti_sandi=1');
+        window.location.href = '/akun?wajib_ganti_sandi=1';
         return;
       }
 
@@ -50,14 +48,14 @@ export default function LoginPage() {
 
       if (profileError || !profileData) {
         localStorage.setItem('active_mode', 'pegawai');
-        router.push('/pegawai');
+        window.location.href = '/pegawai';
         return;
       }
 
       // 1. Jika Super Admin -> Langsung masuk mode Super Admin
       if (profileData.role === 'super_admin') {
         localStorage.setItem('active_mode', 'super_admin');
-        router.push('/pegawai');
+        window.location.href = '/pegawai';
         return;
       }
 
@@ -71,7 +69,7 @@ export default function LoginPage() {
 
       // 3. Jika Pegawai biasa -> Langsung masuk mode Pegawai
       localStorage.setItem('active_mode', 'pegawai');
-      router.push('/pegawai');
+      window.location.href = '/pegawai';
 
     } catch (error: any) {
       setErrorMessage(error.message || 'Terjadi kesalahan saat masuk.');
@@ -85,7 +83,7 @@ export default function LoginPage() {
     } else {
       localStorage.setItem('active_mode', 'pegawai');
     }
-    router.push('/pegawai');
+    window.location.href = '/pegawai';
   };
 
   return (

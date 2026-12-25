@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { createBrowserClient } from '@supabase/ssr';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -9,11 +9,6 @@ if (!supabaseUrl || !supabaseAnonKey) {
   );
 }
 
-// Singleton: client ini dibuat sekali dan dipakai oleh semua client component.
-// Mencegah multiple instance yang bisa bikin auth state tidak sinkron.
-export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
-  auth: {
-    persistSession: true,
-    autoRefreshToken: true,
-  },
-});
+// Singleton: menggunakan createBrowserClient (@supabase/ssr) agar sesi disimpan di cookies
+// sehingga terbaca oleh proxy.ts, Server Components, Server Actions, dan API Routes.
+export const supabase = createBrowserClient(supabaseUrl, supabaseAnonKey);
