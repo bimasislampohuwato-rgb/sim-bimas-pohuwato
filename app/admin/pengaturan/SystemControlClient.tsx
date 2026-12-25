@@ -15,19 +15,24 @@ import {
   type SystemControlPayload,
 } from '@/app/admin/pengaturan/_actions/system-controls';
 import {
+  DEFAULT_MAINTENANCE_MESSAGE,
+  DEFAULT_MAINTENANCE_TITLE,
   IDLE_TIMEOUT_OPTIONS,
+  formatWitaSchedule,
   type AllowedIdleTimeout,
   type AuditLogEntry,
 } from '@/lib/settings/system-settings';
 import {
   ClipboardList,
   Clock,
+  Eye,
   FileSpreadsheet,
+  Lock,
   RefreshCw,
+  Save,
   ShieldAlert,
   Trash2,
-  Wrench,
-  ExternalLink,
+  Unlock,
   Search,
 } from 'lucide-react';
 
@@ -71,8 +76,29 @@ export default function SystemControlClient({
   const [maintenanceMode, setMaintenanceMode] = useState(
     initialData?.settings.maintenanceMode ?? false
   );
+  const [maintenanceTitle, setMaintenanceTitle] = useState(
+    initialData?.settings.maintenanceTitle ?? DEFAULT_MAINTENANCE_TITLE
+  );
   const [maintenanceMessage, setMaintenanceMessage] = useState(
-    initialData?.settings.maintenanceMessage ?? ''
+    initialData?.settings.maintenanceMessage ?? DEFAULT_MAINTENANCE_MESSAGE
+  );
+  const [maintenanceStart, setMaintenanceStart] = useState(
+    initialData?.settings.maintenanceStart ?? ''
+  );
+  const [maintenanceEnd, setMaintenanceEnd] = useState(
+    initialData?.settings.maintenanceEnd ?? ''
+  );
+  const [maintenanceContact, setMaintenanceContact] = useState(
+    initialData?.settings.maintenanceContact ?? ''
+  );
+  const [maintenanceAutoReopen, setMaintenanceAutoReopen] = useState(
+    initialData?.settings.maintenanceAutoReopen ?? true
+  );
+  const [maintenanceUpdatedAt, setMaintenanceUpdatedAt] = useState(
+    initialData?.settings.maintenanceUpdatedAt ?? ''
+  );
+  const [maintenanceUpdatedBy, setMaintenanceUpdatedBy] = useState(
+    initialData?.settings.maintenanceUpdatedBy ?? ''
   );
 
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>(initialData?.auditLogs ?? []);
@@ -122,18 +148,30 @@ export default function SystemControlClient({
     setShowImportExcel(data.settings.showImportExcel);
     setIdleTimeoutMinutes(data.settings.idleTimeoutMinutes);
     setMaintenanceMode(data.settings.maintenanceMode);
+    setMaintenanceTitle(data.settings.maintenanceTitle);
     setMaintenanceMessage(data.settings.maintenanceMessage);
+    setMaintenanceStart(data.settings.maintenanceStart);
+    setMaintenanceEnd(data.settings.maintenanceEnd);
+    setMaintenanceContact(data.settings.maintenanceContact);
+    setMaintenanceAutoReopen(data.settings.maintenanceAutoReopen);
+    setMaintenanceUpdatedAt(data.settings.maintenanceUpdatedAt);
+    setMaintenanceUpdatedBy(data.settings.maintenanceUpdatedBy);
     setAuditLogs(data.auditLogs);
     setCounts(data.counts);
   };
 
-  const handleSaveSettings = async () => {
+  const saveSettingsWithMode = async (nextMaintenanceMode: boolean, successMsg?: string) => {
     setSaving(true);
     const res = await saveSystemControlSettings({
       showImportExcel,
       idleTimeoutMinutes,
-      maintenanceMode,
+      maintenanceMode: nextMaintenanceMode,
+      maintenanceTitle,
       maintenanceMessage,
+      maintenanceStart,
+      maintenanceEnd,
+      maintenanceContact,
+      maintenanceAutoReopen,
     });
     setSaving(false);
 
@@ -146,13 +184,39 @@ export default function SystemControlClient({
       return;
     }
 
+    setMaintenanceMode(nextMaintenanceMode);
     await refreshSettings();
     await reloadPanel();
     showToast({
       variant: 'success',
       title: 'Pengaturan Tersimpan',
-      message: 'Konfigurasi Kontrol Sistem Super Admin telah aktif.',
+      message: successMsg || 'Konfigurasi Kontrol Sistem Super Admin telah aktif.',
     });
+  };
+
+  const handleSaveSettings = async () => {
+    await saveSettingsWithMode(maintenanceMode);
+  };
+
+  const handleToggleMaintenance = async () => {
+    const turningOn = !maintenanceMode;
+    const ok = await showConfirm({
+      title: turningOn ? 'Aktifkan Mode Pemeliharaan?' : 'Matikan Mode Pemeliharaan?',
+      message: turningOn
+        ? 'Seluruh pengguna selain Super Admin akan otomatis dialihkan ke halaman pemberitahuan pemeliharaan.'
+        : 'Akses aplikasi akan segera dibuka kembali untuk seluruh pengguna.',
+      confirmText: turningOn ? 'Ya, Aktifkan Sekarang' : 'Ya, Buka Akses',
+      cancelText: 'Batal',
+      variant: turningOn ? 'danger' : 'primary',
+    });
+    if (!ok) return;
+
+    await saveSettingsWithMode(
+      turningOn,
+      turningOn
+        ? 'Mode Pemeliharaan berhasil diaktifkan.'
+        : 'Mode Pemeliharaan dimatikan. Aplikasi kembali ONLINE.'
+    );
   };
 
   const handleClearAuditLog = async () => {
@@ -370,70 +434,168 @@ export default function SystemControlClient({
             </div>
 
             {/* 3. MODE PEMELIHARAAN */}
-            <div
-              className={`rounded-2xl border p-6 shadow-2xs space-y-4 transition ${
-                maintenanceMode
-                  ? 'bg-amber-50/70 border-amber-300'
-                  : 'bg-white border-slate-200'
-              }`}
-            >
-              <div className="flex items-start justify-between gap-4">
-                <div className="flex items-start gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
-                    <Wrench className="w-5 h-5" />
+            <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs space-y-5">
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h2 className="text-base font-bold text-slate-900">
+                    🛠️ Mode Pemeliharaan & Pembaruan Sistem (Maintenance Mode)
+                  </h2>
+                  <span
+                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold border ${
+                      maintenanceMode
+                        ? 'bg-rose-50 text-rose-700 border-rose-200'
+                        : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    }`}
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        maintenanceMode ? 'bg-rose-600' : 'bg-emerald-600'
+                      }`}
+                    />
+                    {maintenanceMode ? 'PEMELIHARAAN AKTIF' : 'NORMAL (ONLINE)'}
+                  </span>
+                </div>
+
+                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed max-w-4xl">
+                  Gunakan fitur ini saat aplikasi akan diperbarui atau dalam pemeliharaan. Seluruh pengguna selain{' '}
+                  <strong>Super Admin</strong> otomatis dialihkan ke halaman pemberitahuan resmi berisi permohonan maaf & jadwal pemeliharaan. Monitor Keep-Alive (<code>/api/health</code>) dan akses{' '}
+                  <strong>Super Admin</strong> tetap berjalan normal.
+                </p>
+
+                <div>
+                  <Link
+                    href="/maintenance?preview=1"
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold shadow-2xs transition"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    Pratinjau Halaman
+                  </Link>
+                </div>
+              </div>
+
+              <div className="border-t border-slate-200 pt-5 space-y-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-800 mb-1.5">
+                    Judul Pemberitahuan Pemeliharaan
+                  </label>
+                  <input
+                    type="text"
+                    value={maintenanceTitle}
+                    onChange={(e) => setMaintenanceTitle(e.target.value)}
+                    placeholder="Pemeliharaan & Pembaruan Sistem"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-800 mb-1.5">
+                    Pesan Permohonan Maaf & Informasi kepada Pengguna
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={maintenanceMessage}
+                    onChange={(e) => setMaintenanceMessage(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 leading-relaxed focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-800 mb-1.5">
+                      Dari Tanggal & Jam (WITA)
+                    </label>
+                    <input
+                      type="datetime-local"
+                      value={maintenanceStart}
+                      onChange={(e) => setMaintenanceStart(e.target.value)}
+                      className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      Tampil: {formatWitaSchedule(maintenanceStart)}
+                    </p>
                   </div>
                   <div>
-                    <h2 className="text-sm font-bold text-slate-900">
-                      3. Mode Pemeliharaan & Pembaruan Sistem (Maintenance Mode)
-                    </h2>
-                    <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
-                      Jika diaktifkan, pengunjung & pegawai biasa diarahkan ke halaman pemeliharaan. Akun <strong>Super Admin</strong> tetap dapat masuk dan mengakses seluruh menu.
+                    <label className="block text-xs font-bold text-slate-800 mb-1.5">
+                      Sampai Tanggal & Jam (WITA)
+                    </label>
+                    <input
+                      type="datetime-local"
+                      value={maintenanceEnd}
+                      onChange={(e) => setMaintenanceEnd(e.target.value)}
+                      className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      Tampil: {formatWitaSchedule(maintenanceEnd)}
                     </p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={maintenanceMode}
-                  onClick={() => setMaintenanceMode((prev) => !prev)}
-                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
-                    maintenanceMode ? 'bg-amber-600' : 'bg-slate-300'
-                  }`}
-                >
-                  <span
-                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
-                      maintenanceMode ? 'translate-x-5' : 'translate-x-0'
-                    }`}
-                  />
-                </button>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-800 mb-1.5">
+                      Kontak Bantuan Darurat (Opsional)
+                    </label>
+                    <input
+                      type="text"
+                      value={maintenanceContact}
+                      onChange={(e) => setMaintenanceContact(e.target.value)}
+                      placeholder="Contoh: 08114326021"
+                      className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
+                  <label className="flex items-start gap-2.5 pt-1 md:pt-5 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={maintenanceAutoReopen}
+                      onChange={(e) => setMaintenanceAutoReopen(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                    />
+                    <span className="text-xs text-slate-700 leading-relaxed">
+                      <strong>Otomatis buka akses kembali</strong> saat waktu selesai pemeliharaan sudah terlewati
+                    </span>
+                  </label>
+                </div>
+
+                {maintenanceUpdatedAt && (
+                  <p className="text-[11px] text-slate-400">
+                    Terakhir diperbarui: {formatWita(maintenanceUpdatedAt)}
+                    {maintenanceUpdatedBy ? ` oleh ${maintenanceUpdatedBy}` : ''}
+                  </p>
+                )}
               </div>
 
-              <div className="space-y-2">
-                <label className="block text-xs font-semibold text-slate-700">
-                  Pesan Pemeliharaan untuk Pengguna
-                </label>
-                <textarea
-                  rows={2}
-                  value={maintenanceMessage}
-                  onChange={(e) => setMaintenanceMessage(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                />
-                <div className="flex items-center justify-between pt-1">
-                  <span className="text-[11px] font-semibold text-slate-600">
-                    Status:{' '}
-                    <strong className={maintenanceMode ? 'text-amber-700' : 'text-emerald-700'}>
-                      {maintenanceMode ? 'AKTIF (Non-Super Admin Terblokir)' : 'Normal (Dapat Diakses Semua)'}
-                    </strong>
-                  </span>
-                  <Link
-                    href="/maintenance"
-                    target="_blank"
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-amber-800 hover:underline"
-                  >
-                    Pratinjau Halaman
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </Link>
-                </div>
+              <div className="border-t border-slate-200 pt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={handleSaveSettings}
+                  disabled={saving}
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold shadow-2xs transition disabled:opacity-50"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  {saving ? 'Menyimpan...' : 'Simpan Jadwal & Pesan'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleToggleMaintenance}
+                  disabled={saving}
+                  className={`inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-white text-xs font-bold shadow-sm transition disabled:opacity-50 ${
+                    maintenanceMode
+                      ? 'bg-emerald-600 hover:bg-emerald-700'
+                      : 'bg-rose-600 hover:bg-rose-700'
+                  }`}
+                >
+                  {maintenanceMode ? (
+                    <>
+                      <Unlock className="w-3.5 h-3.5" />
+                      Matikan Mode Pemeliharaan
+                    </>
+                  ) : (
+                    <>
+                      <Lock className="w-3.5 h-3.5" />
+                      Aktifkan Mode Pemeliharaan Sekarang
+                    </>
+                  )}
+                </button>
               </div>
             </div>
 

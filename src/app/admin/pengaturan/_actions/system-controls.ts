@@ -5,6 +5,8 @@ import { revalidatePath } from 'next/cache';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { requireServerSuperAdmin } from '@/lib/auth/api-auth';
 import {
+  DEFAULT_MAINTENANCE_MESSAGE,
+  DEFAULT_MAINTENANCE_TITLE,
   DEFAULT_SYSTEM_SETTINGS,
   MAX_AUDIT_LOG_ENTRIES,
   SYSTEM_SETTING_KEYS,
@@ -27,6 +29,21 @@ export interface SystemControlPayload {
   auditLogs: AuditLogEntry[];
   counts: CleanupCounts;
 }
+
+const ALL_SETTING_KEYS = [
+  SYSTEM_SETTING_KEYS.SHOW_IMPORT_EXCEL,
+  SYSTEM_SETTING_KEYS.IDLE_TIMEOUT_MINUTES,
+  SYSTEM_SETTING_KEYS.MAINTENANCE_MODE,
+  SYSTEM_SETTING_KEYS.MAINTENANCE_TITLE,
+  SYSTEM_SETTING_KEYS.MAINTENANCE_MESSAGE,
+  SYSTEM_SETTING_KEYS.MAINTENANCE_START,
+  SYSTEM_SETTING_KEYS.MAINTENANCE_END,
+  SYSTEM_SETTING_KEYS.MAINTENANCE_CONTACT,
+  SYSTEM_SETTING_KEYS.MAINTENANCE_AUTO_REOPEN,
+  SYSTEM_SETTING_KEYS.MAINTENANCE_UPDATED_AT,
+  SYSTEM_SETTING_KEYS.MAINTENANCE_UPDATED_BY,
+  SYSTEM_SETTING_KEYS.LOGO_BIMAS_URL,
+];
 
 export async function recordAuditLog(params: {
   actorEmail: string;
@@ -73,12 +90,7 @@ export async function getPublicRuntimeSettings(): Promise<SystemSettings> {
     const { data } = await supabaseAdmin
       .from('app_settings')
       .select('key_name, value_text')
-      .in('key_name', [
-        SYSTEM_SETTING_KEYS.SHOW_IMPORT_EXCEL,
-        SYSTEM_SETTING_KEYS.IDLE_TIMEOUT_MINUTES,
-        SYSTEM_SETTING_KEYS.MAINTENANCE_MODE,
-        SYSTEM_SETTING_KEYS.MAINTENANCE_MESSAGE,
-      ]);
+      .in('key_name', ALL_SETTING_KEYS);
 
     return mapRowsToSystemSettings(data);
   } catch {
@@ -98,13 +110,7 @@ export async function getSystemControlSettings(): Promise<{
       supabaseAdmin
         .from('app_settings')
         .select('key_name, value_text')
-        .in('key_name', [
-          SYSTEM_SETTING_KEYS.SHOW_IMPORT_EXCEL,
-          SYSTEM_SETTING_KEYS.IDLE_TIMEOUT_MINUTES,
-          SYSTEM_SETTING_KEYS.MAINTENANCE_MODE,
-          SYSTEM_SETTING_KEYS.MAINTENANCE_MESSAGE,
-          SYSTEM_SETTING_KEYS.AUDIT_LOG_ENTRIES,
-        ]),
+        .in('key_name', [...ALL_SETTING_KEYS, SYSTEM_SETTING_KEYS.AUDIT_LOG_ENTRIES]),
       supabaseAdmin.from('ptsp_permohonan').select('id', { count: 'exact', head: true }),
       supabaseAdmin
         .from('ptsp_permohonan')
@@ -141,20 +147,41 @@ export async function saveSystemControlSettings(input: {
   showImportExcel: boolean;
   idleTimeoutMinutes: AllowedIdleTimeout;
   maintenanceMode: boolean;
+  maintenanceTitle: string;
   maintenanceMessage: string;
+  maintenanceStart: string;
+  maintenanceEnd: string;
+  maintenanceContact: string;
+  maintenanceAutoReopen: boolean;
 }): Promise<{ success: boolean; error: string | null }> {
   const auth = await requireServerSuperAdmin();
   if ('error' in auth) return { success: false, error: auth.error };
 
   try {
+    const nowIso = new Date().toISOString();
+    const actorLabel = auth.user.email || auth.user.id;
+
     const entries = [
       { key_name: SYSTEM_SETTING_KEYS.SHOW_IMPORT_EXCEL, value_text: String(Boolean(input.showImportExcel)) },
       { key_name: SYSTEM_SETTING_KEYS.IDLE_TIMEOUT_MINUTES, value_text: String(Number(input.idleTimeoutMinutes) || 0) },
       { key_name: SYSTEM_SETTING_KEYS.MAINTENANCE_MODE, value_text: String(Boolean(input.maintenanceMode)) },
       {
-        key_name: SYSTEM_SETTING_KEYS.MAINTENANCE_MESSAGE,
-        value_text: input.maintenanceMessage.trim() || DEFAULT_SYSTEM_SETTINGS.maintenanceMessage,
+        key_name: SYSTEM_SETTING_KEYS.MAINTENANCE_TITLE,
+        value_text: input.maintenanceTitle.trim() || DEFAULT_MAINTENANCE_TITLE,
       },
+      {
+        key_name: SYSTEM_SETTING_KEYS.MAINTENANCE_MESSAGE,
+        value_text: input.maintenanceMessage.trim() || DEFAULT_MAINTENANCE_MESSAGE,
+      },
+      { key_name: SYSTEM_SETTING_KEYS.MAINTENANCE_START, value_text: input.maintenanceStart.trim() },
+      { key_name: SYSTEM_SETTING_KEYS.MAINTENANCE_END, value_text: input.maintenanceEnd.trim() },
+      { key_name: SYSTEM_SETTING_KEYS.MAINTENANCE_CONTACT, value_text: input.maintenanceContact.trim() },
+      {
+        key_name: SYSTEM_SETTING_KEYS.MAINTENANCE_AUTO_REOPEN,
+        value_text: String(Boolean(input.maintenanceAutoReopen)),
+      },
+      { key_name: SYSTEM_SETTING_KEYS.MAINTENANCE_UPDATED_AT, value_text: nowIso },
+      { key_name: SYSTEM_SETTING_KEYS.MAINTENANCE_UPDATED_BY, value_text: actorLabel },
     ];
 
     const { error } = await supabaseAdmin
@@ -164,11 +191,11 @@ export async function saveSystemControlSettings(input: {
     if (error) return { success: false, error: error.message };
 
     await recordAuditLog({
-      actorEmail: auth.user.email || auth.user.id,
+      actorEmail: actorLabel,
       actorRole: auth.user.role || 'super_admin',
       action: 'Memperbarui Pengaturan Sistem',
       category: 'SETTINGS',
-      details: `Import Excel: ${input.showImportExcel ? 'Tampil' : 'Sembunyi'} | Auto-Logout: ${input.idleTimeoutMinutes} menit | Maintenance: ${input.maintenanceMode ? 'AKTIF' : 'Nonaktif'}`,
+      details: `Import Excel: ${input.showImportExcel ? 'Tampil' : 'Sembunyi'} | Auto-Logout: ${input.idleTimeoutMinutes} mnt | Maintenance: ${input.maintenanceMode ? 'AKTIF' : 'Nonaktif'}`,
     });
 
     revalidatePath('/admin/pengaturan');

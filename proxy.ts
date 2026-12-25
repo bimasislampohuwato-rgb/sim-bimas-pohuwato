@@ -2,6 +2,11 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 import { isAdminProfile, isSuperAdminProfile } from '@/lib/auth/roles';
+import {
+  SYSTEM_SETTING_KEYS,
+  isMaintenanceEffectivelyActive,
+  parseBooleanSetting,
+} from '@/lib/settings/system-settings';
 
 export async function proxy(request: NextRequest) {
   const response = NextResponse.next({
@@ -44,15 +49,37 @@ export async function proxy(request: NextRequest) {
     return response;
   }
 
-  // Maintenance mode check (exempt API, login, and super_admin users)
+  // Maintenance mode check (exempt API, login, and super_admin users; supports auto-reopen)
   if (!isApiRoute && !isAuthPage) {
-    const { data: maintSetting } = await supabase
+    const { data: maintRows } = await supabase
       .from('app_settings')
-      .select('value_text')
-      .eq('key_name', 'maintenance_mode')
-      .single();
+      .select('key_name, value_text')
+      .in('key_name', [
+        SYSTEM_SETTING_KEYS.MAINTENANCE_MODE,
+        SYSTEM_SETTING_KEYS.MAINTENANCE_AUTO_REOPEN,
+        SYSTEM_SETTING_KEYS.MAINTENANCE_END,
+      ]);
 
-    if (maintSetting?.value_text === 'true' || maintSetting?.value_text === '1') {
+    const maintMap = new Map<string, string>();
+    for (const row of maintRows || []) {
+      if (row.key_name && typeof row.value_text === 'string') {
+        maintMap.set(row.key_name, row.value_text);
+      }
+    }
+
+    const active = isMaintenanceEffectivelyActive({
+      maintenanceMode: parseBooleanSetting(
+        maintMap.get(SYSTEM_SETTING_KEYS.MAINTENANCE_MODE),
+        false
+      ),
+      maintenanceAutoReopen: parseBooleanSetting(
+        maintMap.get(SYSTEM_SETTING_KEYS.MAINTENANCE_AUTO_REOPEN),
+        true
+      ),
+      maintenanceEnd: maintMap.get(SYSTEM_SETTING_KEYS.MAINTENANCE_END) || '',
+    });
+
+    if (active) {
       let allowBypass = false;
       if (user) {
         const { data: profile } = await supabase
