@@ -134,6 +134,12 @@ export default function LoginPage() {
           </div>
         )}
 
+        {typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('alasan') === 'idle' && !errorMessage && (
+          <div className="bg-amber-50 border-l-4 border-amber-500 p-4 rounded-lg text-xs text-amber-800">
+            <span className="font-bold">Sesi Berakhir: </span> Anda otomatis keluar karena tidak ada aktivitas dalam batas waktu yang ditetapkan.
+          </div>
+        )}
+
         <form className="mt-6 sm:mt-8 space-y-5 sm:space-y-6" onSubmit={handleLogin}>
           <div className="space-y-4">
             <div>

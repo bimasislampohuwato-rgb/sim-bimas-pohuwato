@@ -66,6 +66,17 @@ export function ManajemenSuperAdminMenu({
       >
         • Master Data Utama
       </Link>
+      <Link
+        href="/admin/pengaturan"
+        onClick={onItemClick}
+        className={`block px-3 py-2 rounded-lg text-xs transition ${
+          pathname === '/admin/pengaturan'
+            ? 'bg-emerald-600 text-white font-bold shadow-md'
+            : 'text-emerald-300/80 hover:bg-emerald-800/40 hover:text-white'
+        }`}
+      >
+        • Kontrol Sistem
+      </Link>
     </CollapsibleMenu>
   );
 }

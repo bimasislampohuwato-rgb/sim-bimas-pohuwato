@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { requireServerAdmin, requireServerSuperAdmin } from '@/lib/auth/api-auth';
 import { formatNipEmail } from '@/lib/auth/roles';
+import { recordAuditLog } from '@/app/admin/pengaturan/_actions/system-controls';
 
 function generateTemporaryPassword(): string {
   // Menghasilkan kata sandi acak sementara yang cukup kuat dan mudah dibagikan
@@ -79,6 +80,14 @@ export async function createAkunPegawai(params: {
 
     if (profError) throw profError;
 
+    await recordAuditLog({
+      actorEmail: auth.user.email || auth.user.id,
+      actorRole: auth.user.role || 'super_admin',
+      action: 'Membuat Akun Pegawai',
+      category: 'USER_MGMT',
+      details: `NIP: ${params.nip} | Nama: ${params.namaLengkap} | Jabatan Admin: ${jabatanNormalized || 'Tidak ada'}`,
+    });
+
     return {
       success: true,
       temporaryPassword,
@@ -137,6 +146,14 @@ export async function createAkunMassalPegawai() {
       }
     }
 
+    await recordAuditLog({
+      actorEmail: auth.user.email || auth.user.id,
+      actorRole: auth.user.role || 'super_admin',
+      action: 'Membuat Akun Pegawai Massal',
+      category: 'USER_MGMT',
+      details: `Jumlah akun baru dibuat: ${createdAccounts.length} akun`,
+    });
+
     return {
       success: true,
       createdAccounts,
@@ -174,6 +191,15 @@ export async function updateRolePegawai(params: {
       .single();
 
     if (error) throw error;
+
+    await recordAuditLog({
+      actorEmail: auth.user.email || auth.user.id,
+      actorRole: auth.user.role || 'super_admin',
+      action: 'Mengubah Hak Akses Pengguna',
+      category: 'USER_MGMT',
+      details: `Nama: ${params.namaLengkap} | Jabatan Admin: ${jabatanNormalized || 'Pegawai Biasa'}${kuaNormalized ? ` (${kuaNormalized})` : ''}`,
+    });
+
     return { success: true, message: 'Hak akses berhasil diperbarui.', data };
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Gagal memperbarui hak akses.';
@@ -203,6 +229,14 @@ export async function resetPasswordSingle(userId: string) {
       user_metadata: { must_change_password: true },
     });
     if (error) throw error;
+
+    await recordAuditLog({
+      actorEmail: auth.user.email || auth.user.id,
+      actorRole: auth.user.role || 'super_admin',
+      action: 'Reset Kata Sandi Satuan',
+      category: 'SECURITY',
+      details: `User ID: ${userId}`,
+    });
 
     return {
       success: true,
@@ -236,6 +270,14 @@ export async function resetPasswordMassal() {
         resetResults.push({ id: p.id, nip: p.nip ?? null, temporaryPassword });
       }
     }
+
+    await recordAuditLog({
+      actorEmail: auth.user.email || auth.user.id,
+      actorRole: auth.user.role || 'super_admin',
+      action: 'Reset Kata Sandi Massal',
+      category: 'SECURITY',
+      details: `Jumlah akun direset: ${resetResults.length} akun`,
+    });
 
     return {
       success: true,
@@ -273,6 +315,14 @@ export async function deleteAkunUser(userId: string) {
 
     const { error: profError } = await supabaseAdmin.from('profiles').delete().eq('id', userId);
     if (profError) throw profError;
+
+    await recordAuditLog({
+      actorEmail: auth.user.email || auth.user.id,
+      actorRole: auth.user.role || 'super_admin',
+      action: 'Menghapus Akun Pengguna',
+      category: 'USER_MGMT',
+      details: `User ID: ${userId}`,
+    });
 
     return { success: true, message: 'Akun login berhasil dihapus dari sistem.' };
   } catch (error: unknown) {

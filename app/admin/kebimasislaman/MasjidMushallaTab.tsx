@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo } from 'react';
 import { supabase } from '@/lib/supabase/client';
+import { useSystemSettings } from '@/components/providers/SystemSettingsProvider';
 
 export type JenisLembagaMasjid = 'MASJID' | 'MUSHALLA';
 
@@ -85,6 +86,7 @@ export default function MasjidMushallaTab({
   onNotify,
   onOpenImportMasjid,
 }: MasjidMushallaTabProps) {
+  const { settings } = useSystemSettings();
   const [searchQuery, setSearchQuery] = useState('');
   const [filterJenis, setFilterJenis] = useState<'ALL' | JenisLembagaMasjid>('ALL');
   const [filterKecamatan, setFilterKecamatan] = useState('ALL');
@@ -287,13 +289,15 @@ export default function MasjidMushallaTab({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-end gap-2">
-        <button
-          type="button"
-          onClick={onOpenImportMasjid}
-          className="px-3.5 py-2 rounded-xl border border-gray-300 bg-white hover:bg-gray-50 text-gray-800 text-xs font-semibold transition"
-        >
-          Import Excel SIMAS
-        </button>
+        {settings.showImportExcel && (
+          <button
+            type="button"
+            onClick={onOpenImportMasjid}
+            className="px-3.5 py-2 rounded-xl border border-gray-300 bg-white hover:bg-gray-50 text-gray-800 text-xs font-semibold transition"
+          >
+            Import Excel SIMAS
+          </button>
+        )}
         <button
           type="button"
           onClick={openCreateModal}

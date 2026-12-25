@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
-import { isAdminProfile } from '@/lib/auth/roles';
+import { isAdminProfile, isSuperAdminProfile } from '@/lib/auth/roles';
 
 export async function proxy(request: NextRequest) {
   const response = NextResponse.next({
@@ -33,14 +33,42 @@ export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const isAuthPage = pathname === '/login';
   const isHomePage = pathname === '/';
+  const isMaintenancePage = pathname === '/maintenance';
   const isHealthRoute = pathname === '/api/health';
   const isApiRoute = pathname.startsWith('/api/');
   const isPublicPtspRoute = pathname === '/ptsp/tambah' || pathname === '/ptsp/lacak';
   const isAdminRoute = pathname.startsWith('/admin');
 
-  // Allow public health check endpoint for uptime monitoring
-  if (isHealthRoute) {
+  // Allow public health check endpoint & maintenance page
+  if (isHealthRoute || isMaintenancePage) {
     return response;
+  }
+
+  // Maintenance mode check (exempt API, login, and super_admin users)
+  if (!isApiRoute && !isAuthPage) {
+    const { data: maintSetting } = await supabase
+      .from('app_settings')
+      .select('value_text')
+      .eq('key_name', 'maintenance_mode')
+      .single();
+
+    if (maintSetting?.value_text === 'true' || maintSetting?.value_text === '1') {
+      let allowBypass = false;
+      if (user) {
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('role')
+          .eq('id', user.id)
+          .single();
+        allowBypass = isSuperAdminProfile(profile);
+      }
+
+      if (!allowBypass) {
+        const url = request.nextUrl.clone();
+        url.pathname = '/maintenance';
+        return NextResponse.redirect(url);
+      }
+    }
   }
 
   // Return 401 JSON for unauthenticated API requests instead of HTML redirect

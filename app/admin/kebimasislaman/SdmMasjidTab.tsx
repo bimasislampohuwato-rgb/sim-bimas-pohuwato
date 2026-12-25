@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo } from 'react';
 import { supabase } from '@/lib/supabase/client';
+import { useSystemSettings } from '@/components/providers/SystemSettingsProvider';
 import type {
   MasjidMushallaItem,
   SdmDataItem,
@@ -66,6 +67,7 @@ export default function SdmMasjidTab({
   onOpenImportSdm,
   onDownloadTemplateSdm,
 }: SdmMasjidTabProps) {
+  const { settings } = useSystemSettings();
   const [searchQuery, setSearchQuery] = useState('');
   const [filterJenis, setFilterJenis] = useState<'ALL' | JenisLembagaSdm>('ALL');
   const [filterKecamatan, setFilterKecamatan] = useState('ALL');
@@ -268,13 +270,15 @@ export default function SdmMasjidTab({
         >
           Template Excel SDM
         </button>
-        <button
-          type="button"
-          onClick={onOpenImportSdm}
-          className="px-3.5 py-2 rounded-xl border border-gray-300 bg-white hover:bg-gray-50 text-gray-800 text-xs font-semibold transition"
-        >
-          Import Excel SDM
-        </button>
+        {settings.showImportExcel && (
+          <button
+            type="button"
+            onClick={onOpenImportSdm}
+            className="px-3.5 py-2 rounded-xl border border-gray-300 bg-white hover:bg-gray-50 text-gray-800 text-xs font-semibold transition"
+          >
+            Import Excel SDM
+          </button>
+        )}
         <button
           type="button"
           onClick={() => openCreateOrEdit()}

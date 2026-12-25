@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
 import './globals.css';
 import { DialogProvider } from '@/components/ui/DialogProvider';
+import { SystemSettingsProvider } from '@/components/providers/SystemSettingsProvider';
 
 const geistSans = Geist({
   variable: '--font-geist-sans',
@@ -29,7 +30,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        <DialogProvider>{children}</DialogProvider>
+        <DialogProvider>
+          <SystemSettingsProvider>{children}</SystemSettingsProvider>
+        </DialogProvider>
       </body>
     </html>
   );

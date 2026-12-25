@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Sidebar from '@/components/Sidebar';
 import HeaderBar from '@/components/HeaderBar';
+import { useSystemSettings } from '@/components/providers/SystemSettingsProvider';
 import type { PegawaiItem, UserProfile, PegawaiPageData } from '@/app/pegawai/_actions/pegawai';
 
 interface DaftarPegawaiClientProps {
@@ -14,6 +15,7 @@ interface DaftarPegawaiClientProps {
 
 export default function DaftarPegawaiClient({ initialData, initialError }: DaftarPegawaiClientProps) {
   const router = useRouter();
+  const { settings } = useSystemSettings();
   const [pegawaiList, setPegawaiList] = useState<PegawaiItem[]>(initialData?.pegawaiList || []);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(initialData?.currentUser || null);
   const [activeMode, setActiveMode] = useState<string>(initialData?.activeMode || 'pegawai');
@@ -169,12 +171,14 @@ export default function DaftarPegawaiClient({ initialData, initialError }: Dafta
 
               {canManagePegawai && (
                 <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
-                  <Link
-                    href="/pegawai/import"
-                    className="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 px-4 py-2.5 rounded-xl font-bold text-xs transition shadow-sm flex-1 sm:flex-none text-center"
-                  >
-                    📥 Import CSV & Template
-                  </Link>
+                  {settings.showImportExcel && (
+                    <Link
+                      href="/pegawai/import"
+                      className="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 px-4 py-2.5 rounded-xl font-bold text-xs transition shadow-sm flex-1 sm:flex-none text-center"
+                    >
+                      📥 Import CSV & Template
+                    </Link>
+                  )}
                   <Link
                     href="/pegawai/tambah"
                     className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl font-bold text-xs transition shadow-md shadow-emerald-600/20 flex-1 sm:flex-none text-center"
