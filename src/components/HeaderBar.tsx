@@ -42,17 +42,23 @@ export default function HeaderBar() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  const getModeHomeRoute = (mode: string) => {
+    if (mode === 'admin_bimas') return '/admin/ptsp';
+    if (mode === 'admin_kua') return '/kua/profil';
+    return '/pegawai'; // super_admin & pegawai
+  };
+
   const handleSwitchMode = (mode: string) => {
     setActiveMode(mode);
     localStorage.setItem('active_mode', mode);
     setDropdownOpen(false);
-    window.location.reload(); // Refresh halaman untuk menerapkan filter data
+    window.location.href = getModeHomeRoute(mode);
   };
 
   const handleLogout = async () => {
     localStorage.removeItem('active_mode');
     await supabase.auth.signOut();
-    router.push('/login');
+    window.location.href = '/login';
   };
 
   const inisial = profile?.nama_lengkap ? profile.nama_lengkap.charAt(0).toUpperCase() : 'A';

@@ -32,6 +32,7 @@ export async function proxy(request: NextRequest) {
 
   const pathname = request.nextUrl.pathname;
   const isAuthPage = pathname === '/login';
+  const isHomePage = pathname === '/';
   const isHealthRoute = pathname === '/api/health';
   const isApiRoute = pathname.startsWith('/api/');
   const isPublicPtspRoute = pathname === '/ptsp/tambah' || pathname === '/ptsp/lacak';
@@ -54,8 +55,8 @@ export async function proxy(request: NextRequest) {
     );
   }
 
-  // Redirect unauthenticated users to login (allow login & public PTSP routes)
-  if (!user && !isAuthPage && !isPublicPtspRoute) {
+  // Redirect unauthenticated users to login (allow landing page, login & public PTSP routes)
+  if (!user && !isAuthPage && !isPublicPtspRoute && !isHomePage) {
     const url = request.nextUrl.clone();
     url.pathname = '/login';
     url.searchParams.set('redirect', pathname);
