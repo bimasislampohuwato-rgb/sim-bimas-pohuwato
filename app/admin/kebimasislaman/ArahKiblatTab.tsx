@@ -1,8 +1,15 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
+import QRCode from 'qrcode';
 import { supabase } from '@/lib/supabase/client';
 import { useSystemSettings } from '@/components/providers/SystemSettingsProvider';
+import {
+  buildKiblatVerifyUrl,
+  formatTanggalIndoSafe,
+  hitungAzimutKiblatOtomatis,
+  hitungPenyimpanganNormalized,
+} from '@/lib/kiblat/math';
 import type {
   MasjidMushallaItem,
   KiblatDataItem,
@@ -16,14 +23,7 @@ interface SertifikatKiblatPayload {
 }
 
 function formatTanggalIndo(isoOrDate?: string | null): string {
-  if (!isoOrDate) return '20 November 2026';
-  const d = new Date(isoOrDate);
-  if (Number.isNaN(d.getTime())) return isoOrDate;
-  return d.toLocaleDateString('id-ID', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  });
+  return formatTanggalIndoSafe(isoOrDate);
 }
 
 function sanitizeFilePart(input: string): string {
@@ -162,36 +162,48 @@ function VerificationQrSvg({
   payloadText: string;
   sizePx?: number;
 }) {
-  const matrix = useMemo(() => buildVerificationMatrix(payloadText), [payloadText]);
-  const count = matrix.length;
+  const [qrDataUrl, setQrDataUrl] = useState<string>('');
+
+  useEffect(() => {
+    let active = true;
+    QRCode.toDataURL(payloadText, {
+      width: Math.max(256, sizePx * 3),
+      margin: 2,
+      errorCorrectionLevel: 'M',
+      color: { dark: '#064e3b', light: '#ffffff' },
+    })
+      .then((url) => {
+        if (active) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (active) setQrDataUrl('');
+      });
+    return () => {
+      active = false;
+    };
+  }, [payloadText, sizePx]);
 
   return (
     <div className="inline-flex flex-col items-center bg-white p-1.5 rounded-lg border border-emerald-900/25 shadow-2xs">
-      <svg
-        width={sizePx}
-        height={sizePx}
-        viewBox={`0 0 ${count} ${count}`}
-        shapeRendering="crispEdges"
-        aria-label="QR Code Verifikasi Sertifikat"
-      >
-        <rect x="0" y="0" width={count} height={count} fill="#ffffff" />
-        {matrix.map((row, r) =>
-          row.map((cell, c) =>
-            cell ? (
-              <rect
-                key={`${r}-${c}`}
-                x={c}
-                y={r}
-                width={1}
-                height={1}
-                fill="#064e3b"
-              />
-            ) : null
-          )
-        )}
-      </svg>
+      {qrDataUrl ? (
+        <img
+          src={qrDataUrl}
+          alt="QR Code Verifikasi Sertifikat"
+          width={sizePx}
+          height={sizePx}
+          style={{ width: sizePx, height: sizePx }}
+          className="block rounded-xs"
+        />
+      ) : (
+        <div
+          style={{ width: sizePx, height: sizePx }}
+          className="bg-emerald-50 flex items-center justify-center text-[9px] text-emerald-700 font-semibold"
+        >
+          QR...
+        </div>
+      )}
       <span className="text-[9px] font-mono font-bold text-emerald-900 mt-1 tracking-tight">
-        QR VERIFIKASI
+        SCAN VERIFIKASI
       </span>
     </div>
   );
@@ -505,14 +517,12 @@ async function renderCertificateToPdfBlob(
   drawDataColumn(leftRows, boxX + 48, colW);
   drawDataColumn(rightRows, boxX + 92 + colW, colW);
 
-  // Bottom Section: QR Code + Verification Meta (Left) & TTE Authority Block (Right)
+  // Bottom Section: Real ISO/IEC 18004 QR Code + Verification Meta (Left) & TTE Authority Block (Right)
   const bottomY = 1010;
-  const qrPayload = `${data.nomorRegister}|${data.kodeVerifikasi}|${data.namaLembaga}|${data.penyimpanganText}`;
-  const qrMatrix = buildVerificationMatrix(qrPayload);
+  const qrPayload = buildKiblatVerifyUrl(data.kodeVerifikasi || data.nomorRegister || '');
   const qrSize = 210;
   const qrX = 180;
   const qrY = bottomY + 12;
-  const cellPx = qrSize / qrMatrix.length;
 
   // QR Frame
   ctx.fillStyle = '#ffffff';
@@ -523,19 +533,24 @@ async function renderCertificateToPdfBlob(
   ctx.fill();
   ctx.stroke();
 
-  ctx.fillStyle = '#064e3b';
-  for (let r = 0; r < qrMatrix.length; r++) {
-    for (let c = 0; c < qrMatrix[r].length; c++) {
-      if (qrMatrix[r][c]) {
-        ctx.fillRect(qrX + c * cellPx, qrY + r * cellPx, Math.ceil(cellPx), Math.ceil(cellPx));
-      }
-    }
-  }
+  const qrDataUrl = await QRCode.toDataURL(qrPayload, {
+    width: 630,
+    margin: 2,
+    errorCorrectionLevel: 'M',
+    color: { dark: '#064e3b', light: '#ffffff' },
+  });
+  const qrImg = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('Gagal memuat QR Code verifikasi.'));
+    img.src = qrDataUrl;
+  });
+  ctx.drawImage(qrImg, qrX, qrY, qrSize, qrSize);
 
   ctx.textAlign = 'center';
   ctx.fillStyle = '#065f46';
   ctx.font = 'bold 16px monospace';
-  ctx.fillText('QR VERIFIKASI DOKUMEN', qrX + qrSize / 2, qrY + qrSize + 24);
+  ctx.fillText('SCAN QR VERIFIKASI', qrX + qrSize / 2, qrY + qrSize + 24);
 
   // Meta details next to QR
   const metaX = qrX + qrSize + 52;
@@ -620,7 +635,7 @@ function SertifikatKiblatModal({
 
   const jabatanKepala = pickJabatanKepala(pejabatUtama);
   const jenisLabel = data.jenisLembaga === 'MUSHALLA' ? 'Mushalla' : 'Masjid';
-  const qrSeed = `${data.nomorRegister}|${data.kodeVerifikasi}|${data.namaLembaga}|${data.penyimpanganText}`;
+  const qrSeed = buildKiblatVerifyUrl(data.kodeVerifikasi || data.nomorRegister || '');
 
   const handleDownloadPdf = async () => {
     setDownloading(true);
@@ -847,14 +862,7 @@ function hitungPenyimpangan(
   azimutBangunan: number | null,
   azimutKiblat: number | null
 ): { selisih: number | null; status: string } {
-  if (azimutBangunan === null || azimutKiblat === null) {
-    return { selisih: null, status: 'Belum Dihitung' };
-  }
-  const rawSelisih = azimutBangunan - azimutKiblat;
-  const selisih = Number(rawSelisih.toFixed(4));
-  const absSelisih = Math.abs(selisih);
-  const status = absSelisih <= 1.0 ? 'Sesuai / Presisi' : 'Perlu Koreksi';
-  return { selisih, status };
+  return hitungPenyimpanganNormalized(azimutBangunan, azimutKiblat);
 }
 
 function formatPenyimpangan(val: number | null): string {
@@ -1713,9 +1721,36 @@ export default function ArahKiblatTab({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 uppercase mb-1">
-                    Azimut Kiblat (°)
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-bold text-gray-700 uppercase">
+                      Azimut Kiblat (°)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const latNum = parseNumberOrNull(latitude);
+                        const lonNum = parseNumberOrNull(longitude);
+                        const hasil = hitungAzimutKiblatOtomatis(latNum, lonNum);
+                        if (hasil === null) {
+                          onNotify(
+                            'error',
+                            'Koordinat Belum Lengkap',
+                            'Isi Latitude dan Longitude yang valid terlebih dahulu untuk menghitung otomatis.'
+                          );
+                          return;
+                        }
+                        setAzimutKiblat(String(hasil));
+                        onNotify(
+                          'success',
+                          'Azimut Kiblat Dihitung',
+                          `Hasil perhitungan otomatis: ${hasil}° dari Utara Sejati.`
+                        );
+                      }}
+                      className="text-[10px] font-bold text-emerald-700 hover:text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2 py-0.5 rounded-md transition"
+                    >
+                      🧭 Hitung Otomatis
+                    </button>
+                  </div>
                   <input
                     type="number"
                     step="any"
