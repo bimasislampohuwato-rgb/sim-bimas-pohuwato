@@ -72,7 +72,23 @@ export default function DaftarPegawaiClient({ initialData, initialError }: Dafta
     }
   }, [deleteTarget, triggerToast]);
 
-  const filteredPegawai = pegawaiList.filter((item) => {
+  const scopedPegawaiList = pegawaiList.filter((item) => {
+    if (activeMode === 'pegawai' && currentUser) {
+      if (currentUser.nip && item.nip) {
+        return item.nip === currentUser.nip;
+      }
+      if (currentUser.email && item.email) {
+        return item.email.toLowerCase() === currentUser.email.toLowerCase();
+      }
+      return false;
+    }
+    if (activeMode === 'admin_kua' && currentUser?.kua_wilayah) {
+      return (item.unit_kerja || '').toLowerCase() === currentUser.kua_wilayah.toLowerCase();
+    }
+    return true;
+  });
+
+  const filteredPegawai = scopedPegawaiList.filter((item) => {
     const nama = item.nama_lengkap || item.nama_tanpa_gelar || item.nama || '';
     const nip = item.nip || '';
     const jabatan = item.jabatan || '';

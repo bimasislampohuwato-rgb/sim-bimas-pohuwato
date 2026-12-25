@@ -207,8 +207,10 @@ export default function PtspTambahClient({ initialData, initialError }: PtspTamb
       )}
 
       <div className="max-w-2xl mx-auto">
-        <div className="flex justify-between items-center mb-6">
-          <div></div>
+        <div className="flex flex-wrap justify-between items-center gap-2 mb-6">
+          <Link href="/" className="text-xs font-bold text-emerald-200 hover:bg-emerald-800/60 bg-emerald-900/50 border border-emerald-600/50 px-4 py-2 rounded-xl transition shadow-sm backdrop-blur-md">
+            ← Kembali ke Beranda
+          </Link>
           <Link href="/ptsp/lacak" className="text-xs font-bold text-emerald-200 hover:bg-emerald-800/60 bg-emerald-900/50 border border-emerald-600/50 px-4 py-2 rounded-xl transition shadow-sm backdrop-blur-md">
             🔍 Lacak Status Tiket Anda
           </Link>

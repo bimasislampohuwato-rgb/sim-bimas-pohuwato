@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { supabase } from '@/lib/supabase/client';
 import { formatNipEmail } from '@/lib/auth/roles';
 
@@ -100,7 +101,15 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-emerald-900 via-emerald-800 to-gray-900 flex items-center justify-center py-8 sm:py-12 px-4 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-gradient-to-br from-emerald-900 via-emerald-800 to-gray-900 flex flex-col items-center justify-center py-8 sm:py-12 px-4 sm:px-6 lg:px-8">
+      <div className="max-w-md w-full mb-4 flex justify-start">
+        <Link
+          href="/"
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-100 hover:bg-white/15 bg-white/10 border border-emerald-400/30 px-4 py-2 rounded-xl transition backdrop-blur-md"
+        >
+          ← Kembali ke Beranda
+        </Link>
+      </div>
       <div className="max-w-md w-full space-y-6 sm:space-y-8 bg-white p-6 sm:p-10 rounded-2xl shadow-2xl border border-emerald-100">
 
         {/* Header Logo & Instansi */}
