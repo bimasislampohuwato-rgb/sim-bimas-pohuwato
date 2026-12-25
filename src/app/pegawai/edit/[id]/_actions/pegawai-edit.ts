@@ -202,6 +202,12 @@ export interface UpdatePegawaiPayload {
   dataKeluarga?: DataKeluargaFormItem[];
 }
 
+function toNullIfEmpty(value: string | null | undefined): string | null {
+  if (value === null || value === undefined) return null;
+  const trimmed = String(value).trim();
+  return trimmed === '' ? null : trimmed;
+}
+
 export async function updatePegawai(
   pegawaiId: string,
   payload: UpdatePegawaiPayload
@@ -215,25 +221,25 @@ export async function updatePegawai(
         nama_lengkap: payload.nama_lengkap,
         nama_tanpa_gelar: payload.nama_tanpa_gelar,
         nip: payload.nip,
-        nik: payload.nik,
+        nik: toNullIfEmpty(payload.nik),
         jenis_kelamin: payload.jenis_kelamin,
         agama: payload.agama,
-        tempat_lahir: payload.tempat_lahir,
-        tanggal_lahir: payload.tanggal_lahir,
+        tempat_lahir: toNullIfEmpty(payload.tempat_lahir),
+        tanggal_lahir: toNullIfEmpty(payload.tanggal_lahir),
         no_hp: payload.no_hp,
-        email: payload.email,
-        alamat: payload.alamat,
+        email: toNullIfEmpty(payload.email),
+        alamat: toNullIfEmpty(payload.alamat),
         jabatan: payload.jabatan,
         unit_kerja: payload.unit_kerja,
-        pangkat_gol: payload.pangkat_gol,
-        tmt_jabatan: payload.tmt_jabatan,
-        tmt_cpns: payload.tmt_cpns,
-        tmt_pns: payload.tmt_pns,
-        pendidikan_terakhir: payload.pendidikan_terakhir,
-        jurusan: payload.jurusan,
-        tahun_lulus: payload.tahun_lulus,
-        status_perkawinan: payload.status_perkawinan,
-        nama_pasangan: payload.nama_pasangan,
+        pangkat_gol: toNullIfEmpty(payload.pangkat_gol),
+        tmt_jabatan: toNullIfEmpty(payload.tmt_jabatan),
+        tmt_cpns: toNullIfEmpty(payload.tmt_cpns),
+        tmt_pns: toNullIfEmpty(payload.tmt_pns),
+        pendidikan_terakhir: toNullIfEmpty(payload.pendidikan_terakhir),
+        jurusan: toNullIfEmpty(payload.jurusan),
+        tahun_lulus: toNullIfEmpty(payload.tahun_lulus),
+        status_perkawinan: toNullIfEmpty(payload.status_perkawinan),
+        nama_pasangan: toNullIfEmpty(payload.nama_pasangan),
         jumlah_anak: payload.jumlah_anak,
       })
       .eq('id', pegawaiId);
@@ -251,10 +257,10 @@ export async function updatePegawai(
           pangkat_golongan: r.pangkatGolongan || null,
           jabatan: r.jabatan || null,
           unit_kerja: r.unitKerja || null,
-          nomor_sk: r.nomorSk || null,
-          tanggal_sk: r.tanggalSk || null,
-          tmt: r.tmt || null,
-          angka_kredit: r.angkaKredit || null,
+          nomor_sk: toNullIfEmpty(r.nomorSk),
+          tanggal_sk: toNullIfEmpty(r.tanggalSk),
+          tmt: toNullIfEmpty(r.tmt),
+          angka_kredit: toNullIfEmpty(r.angkaKredit),
         }));
 
       if (jabatanRecords.length > 0) {

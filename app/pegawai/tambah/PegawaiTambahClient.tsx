@@ -8,6 +8,7 @@ import Sidebar from '@/components/Sidebar';
 import RiwayatJabatanSection from '@/components/pegawai/RiwayatJabatanSection';
 import RiwayatPendidikanSection from '@/components/pegawai/RiwayatPendidikanSection';
 import DataKeluargaSection from '@/components/pegawai/DataKeluargaSection';
+import { useDialog } from '@/components/ui/DialogProvider';
 import type { PegawaiTambahPageData } from '@/app/pegawai/tambah/_actions/pegawai-tambah';
 
 interface PegawaiTambahClientProps {
@@ -17,6 +18,7 @@ interface PegawaiTambahClientProps {
 
 export default function PegawaiTambahClient({ initialData, initialError }: PegawaiTambahClientProps) {
   const router = useRouter();
+  const { showAlert } = useDialog();
   const [activeTab, setActiveTab] = useState('identitas');
   const [loading, setLoading] = useState(false);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
@@ -183,15 +185,23 @@ export default function PegawaiTambahClient({ initialData, initialError }: Pegaw
         setSuccessMessage('Data pegawai beserta riwayat kepegawaian berhasil direkam ke dalam database SIM Bimas Islam.');
         setShowSuccessModal(true);
       } else {
-        alert('Gagal: ' + res.message);
+        await showAlert({
+          variant: 'error',
+          title: 'Gagal Menyimpan Data',
+          message: res.message || 'Data pegawai belum dapat disimpan. Silakan periksa kembali isian formulir.',
+        });
       }
     } catch (error) {
       console.error(error);
-      alert('Terjadi kesalahan jaringan atau server.');
+      await showAlert({
+        variant: 'error',
+        title: 'Koneksi Bermasalah',
+        message: 'Terjadi kesalahan jaringan atau server. Silakan coba beberapa saat lagi.',
+      });
     } finally {
       setLoading(false);
     }
-  }, [formData, namaLengkapFinal, riwayatJabatan, riwayatPendidikan, dataKeluarga]);
+  }, [formData, namaLengkapFinal, riwayatJabatan, riwayatPendidikan, dataKeluarga, showAlert]);
 
   if (initialError && !initialData) {
     return (

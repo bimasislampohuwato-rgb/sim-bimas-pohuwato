@@ -6,9 +6,11 @@ import Sidebar from '@/components/Sidebar';
 import HeaderBar from '@/components/HeaderBar';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase/client';
+import { useDialog } from '@/components/ui/DialogProvider';
 
 export default function MasterLayananPtspPage() {
   const router = useRouter();
+  const { showConfirm } = useDialog();
   const [layananList, setLayananList] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -200,7 +202,14 @@ export default function MasterLayananPtspPage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Apakah Anda yakin ingin menghapus jenis layanan ini?')) return;
+    const confirmed = await showConfirm({
+      title: 'Hapus Jenis Layanan?',
+      message: 'Jenis layanan PTSP ini akan dihapus dari daftar master. Tindakan ini tidak dapat dibatalkan.',
+      confirmText: 'Ya, Hapus Layanan',
+      cancelText: 'Batal',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
 
     const { error } = await supabase
       .from('ptsp_master_layanan')

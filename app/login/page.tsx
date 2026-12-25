@@ -20,16 +20,29 @@ export default function LoginPage() {
     setErrorMessage('');
 
     try {
-      // Jika input tidak mengandung '@', anggap sebagai NIP dan konversi ke email internal
+      // Jika input tidak mengandung '@', coba domain utama lalu fallback domain lama (@simbimas.local)
       const cleanInput = identifier.trim();
-      const loginEmail = cleanInput.includes('@') ? cleanInput : formatNipEmail(cleanInput);
+      const candidateEmails = cleanInput.includes('@')
+        ? [cleanInput]
+        : [formatNipEmail(cleanInput), `${cleanInput}@simbimas.local`];
 
-      const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
-        email: loginEmail,
-        password,
-      });
+      let authData: Awaited<ReturnType<typeof supabase.auth.signInWithPassword>>['data'] | null = null;
+      let authError: Error | null = null;
 
-      if (authError) throw new Error('NIP / Email atau kata sandi salah.');
+      for (const loginEmail of candidateEmails) {
+        const res = await supabase.auth.signInWithPassword({
+          email: loginEmail,
+          password,
+        });
+        if (!res.error && res.data.user) {
+          authData = res.data;
+          authError = null;
+          break;
+        }
+        authError = res.error;
+      }
+
+      if (authError || !authData) throw new Error('NIP / Email atau kata sandi salah.');
 
       const user = authData.user;
       if (!user) throw new Error('Gagal mendapatkan sesi pengguna.');

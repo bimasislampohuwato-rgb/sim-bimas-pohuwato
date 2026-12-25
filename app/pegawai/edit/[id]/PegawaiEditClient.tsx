@@ -8,6 +8,7 @@ import Sidebar from '@/components/Sidebar';
 import RiwayatJabatanSection from '@/components/pegawai/RiwayatJabatanSection';
 import RiwayatPendidikanSection from '@/components/pegawai/RiwayatPendidikanSection';
 import DataKeluargaSection from '@/components/pegawai/DataKeluargaSection';
+import { useDialog } from '@/components/ui/DialogProvider';
 import type { PegawaiEditPageData } from '@/app/pegawai/edit/[id]/_actions/pegawai-edit';
 
 interface PegawaiEditClientProps {
@@ -18,6 +19,7 @@ interface PegawaiEditClientProps {
 
 export default function PegawaiEditClient({ initialData, initialError, pegawaiId }: PegawaiEditClientProps) {
   const router = useRouter();
+  const { showAlert } = useDialog();
   const [activeTab, setActiveTab] = useState('identitas');
   const [loading, setLoading] = useState(false);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
@@ -208,15 +210,23 @@ export default function PegawaiEditClient({ initialData, initialError, pegawaiId
         setSuccessMessage('Data pegawai berhasil diperbarui.');
         setShowSuccessModal(true);
       } else {
-        alert('Gagal: ' + result.error);
+        await showAlert({
+          variant: 'error',
+          title: 'Gagal Menyimpan Perubahan',
+          message: result.error || 'Data pegawai belum dapat disimpan. Silakan periksa kembali isian formulir.',
+        });
       }
     } catch (error) {
       console.error(error);
-      alert('Terjadi kesalahan jaringan atau server.');
+      await showAlert({
+        variant: 'error',
+        title: 'Koneksi Bermasalah',
+        message: 'Terjadi kesalahan jaringan atau server. Silakan coba beberapa saat lagi.',
+      });
     } finally {
       setLoading(false);
     }
-  }, [formData, namaLengkapFinal, riwayatJabatan, riwayatPendidikan, dataKeluarga, pegawaiId]);
+  }, [formData, namaLengkapFinal, riwayatJabatan, riwayatPendidikan, dataKeluarga, pegawaiId, showAlert]);
 
   if (initialError && !initialData) {
     return (

@@ -92,6 +92,12 @@ export interface PegawaiLengkapPayload {
   }>;
 }
 
+function toNullIfEmpty(value: string | null | undefined): string | null {
+  if (value === null || value === undefined) return null;
+  const trimmed = String(value).trim();
+  return trimmed === '' ? null : trimmed;
+}
+
 export async function createPegawaiLengkap(payload: PegawaiLengkapPayload): Promise<{ success: boolean; error: string | null }> {
   const supabase = await createClient();
 
@@ -104,18 +110,18 @@ export async function createPegawaiLengkap(payload: PegawaiLengkapPayload): Prom
           nik: payload.nik,
           nip: payload.nip,
           namaTanpaGelar: payload.namaTanpaGelar,
-          gelarDepan: payload.gelarDepan,
-          gelarBelakang: payload.gelarBelakang,
+          gelarDepan: toNullIfEmpty(payload.gelarDepan),
+          gelarBelakang: toNullIfEmpty(payload.gelarBelakang),
           nama_lengkap: payload.namaLengkap,
           jenis_kelamin: payload.jenisKelamin,
           agama: payload.agama,
-          tempat_lahir: payload.tempatLahir,
-          tanggal_lahir: payload.tanggalLahir,
+          tempat_lahir: toNullIfEmpty(payload.tempatLahir),
+          tanggal_lahir: toNullIfEmpty(payload.tanggalLahir),
           no_hp: payload.noHp,
-          status_perkawinan: payload.statusPerkawinan,
-          tmt_cpns: payload.tmtCpns,
-          tmt_pns: payload.tmtPns,
-          alamat: payload.alamat,
+          status_perkawinan: toNullIfEmpty(payload.statusPerkawinan),
+          tmt_cpns: toNullIfEmpty(payload.tmtCpns),
+          tmt_pns: toNullIfEmpty(payload.tmtPns),
+          alamat: toNullIfEmpty(payload.alamat),
         },
       ])
       .select()
@@ -134,10 +140,10 @@ export async function createPegawaiLengkap(payload: PegawaiLengkapPayload): Prom
           pangkat_golongan: r.pangkatGolongan || null,
           jabatan: r.jabatan || null,
           unit_kerja: r.unitKerja || null,
-          nomor_sk: r.nomorSk || null,
-          tanggal_sk: r.tanggalSk || null,
-          tmt: r.tmt || null,
-          angka_kredit: r.angkaKredit || null,
+          nomor_sk: toNullIfEmpty(r.nomorSk),
+          tanggal_sk: toNullIfEmpty(r.tanggalSk),
+          tmt: toNullIfEmpty(r.tmt),
+          angka_kredit: toNullIfEmpty(r.angkaKredit),
         }));
 
       if (jabatanRecords.length > 0) {
