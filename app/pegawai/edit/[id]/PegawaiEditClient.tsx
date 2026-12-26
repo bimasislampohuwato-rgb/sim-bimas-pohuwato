@@ -9,6 +9,8 @@ import RiwayatJabatanSection from '@/components/pegawai/RiwayatJabatanSection';
 import RiwayatPendidikanSection from '@/components/pegawai/RiwayatPendidikanSection';
 import DataKeluargaSection from '@/components/pegawai/DataKeluargaSection';
 import { useDialog } from '@/components/ui/DialogProvider';
+import DrhImportModal from '@/components/pegawai/DrhImportModal';
+import type { ParsedDrhData } from '@/lib/pegawai/drh-parser';
 import type { PegawaiEditPageData } from '@/app/pegawai/edit/[id]/_actions/pegawai-edit';
 
 interface PegawaiEditClientProps {
@@ -19,10 +21,11 @@ interface PegawaiEditClientProps {
 
 export default function PegawaiEditClient({ initialData, initialError, pegawaiId }: PegawaiEditClientProps) {
   const router = useRouter();
-  const { showAlert } = useDialog();
+  const { showAlert, showToast } = useDialog();
   const [activeTab, setActiveTab] = useState('identitas');
   const [loading, setLoading] = useState(false);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
+  const [showDrhModal, setShowDrhModal] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
 
   const pegawai = initialData?.pegawai;
@@ -163,6 +166,39 @@ export default function PegawaiEditClient({ initialData, initialError, pegawaiId
     ? formData.namaTanpaGelar.split(' ').map((n) => n[0]).slice(0, 2).join('').toUpperCase()
     : 'PG';
 
+  const handleApplyDrh = useCallback(
+    (parsed: ParsedDrhData) => {
+      setFormData((prev) => ({
+        ...prev,
+        nip: parsed.nip || prev.nip,
+        namaTanpaGelar: parsed.namaTanpaGelar || prev.namaTanpaGelar,
+        gelarDepan: parsed.gelarDepan || prev.gelarDepan,
+        gelarBelakang: parsed.gelarBelakang || prev.gelarBelakang,
+        jenisKelamin: parsed.jenisKelamin || prev.jenisKelamin,
+        agama: parsed.agama || prev.agama,
+        tempatLahir: parsed.tempatLahir || prev.tempatLahir,
+        tanggalLahir: parsed.tanggalLahir || prev.tanggalLahir,
+        noHp: parsed.noHp || prev.noHp,
+        statusPerkawinan: parsed.statusPerkawinan || prev.statusPerkawinan,
+      }));
+      if (parsed.riwayatJabatan.length > 0) {
+        setRiwayatJabatan(parsed.riwayatJabatan.map((r) => ({ ...r, fileSk: null })));
+      }
+      if (parsed.riwayatPendidikan.length > 0) {
+        setRiwayatPendidikan(parsed.riwayatPendidikan);
+      }
+      if (parsed.dataKeluarga.length > 0) {
+        setDataKeluarga(parsed.dataKeluarga);
+      }
+      showToast({
+        variant: 'success',
+        title: 'Data DRH Diterapkan',
+        message: 'Silakan periksa kembali seluruh tab sebelum menekan tombol Simpan Perubahan.',
+      });
+    },
+    [showToast]
+  );
+
   const handleSubmit = useCallback(async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
@@ -245,7 +281,12 @@ export default function PegawaiEditClient({ initialData, initialError, pegawaiId
               </button>
             </div>
           </div>
-        </main>
+          <DrhImportModal
+          open={showDrhModal}
+          onClose={() => setShowDrhModal(false)}
+          onApply={handleApplyDrh}
+        />
+      </main>
       </div>
     );
   }
@@ -269,12 +310,29 @@ export default function PegawaiEditClient({ initialData, initialError, pegawaiId
                 Kantor Kementerian Agama Kabupaten Pohuwato — SIM Bimas Islam
               </p>
             </div>
-            <Link
-              href="/pegawai"
-              className="inline-flex items-center gap-2 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 px-4 py-2.5 rounded-xl font-semibold text-xs transition shadow-xs"
-            >
-              <span>← Kembali ke Daftar</span>
-            </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowDrhModal(true)}
+                className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl font-bold text-xs transition shadow-sm"
+              >
+                <span>📄 Impor DRH PDF (SIMPEG 5)</span>
+              </button>
+              <a
+                href="https://simpeg5.kemenag.go.id/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-800 px-3.5 py-2.5 rounded-xl font-semibold text-xs transition"
+              >
+                ↗ SIMPEG 5
+              </a>
+              <Link
+                href="/pegawai"
+                className="inline-flex items-center gap-2 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 px-4 py-2.5 rounded-xl font-semibold text-xs transition shadow-xs"
+              >
+                <span>← Kembali ke Daftar</span>
+              </Link>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -640,6 +698,11 @@ export default function PegawaiEditClient({ initialData, initialError, pegawaiId
             </div>
           </div>
         )}
+        <DrhImportModal
+          open={showDrhModal}
+          onClose={() => setShowDrhModal(false)}
+          onApply={handleApplyDrh}
+        />
       </main>
     </div>
   );
