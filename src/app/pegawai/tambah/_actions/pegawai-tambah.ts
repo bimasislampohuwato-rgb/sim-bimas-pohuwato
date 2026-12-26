@@ -109,9 +109,9 @@ export async function createPegawaiLengkap(payload: PegawaiLengkapPayload): Prom
         {
           nik: payload.nik,
           nip: payload.nip,
-          namaTanpaGelar: payload.namaTanpaGelar,
-          gelarDepan: toNullIfEmpty(payload.gelarDepan),
-          gelarBelakang: toNullIfEmpty(payload.gelarBelakang),
+          nama_tanpa_gelar: payload.namaTanpaGelar,
+          gelar_depan: toNullIfEmpty(payload.gelarDepan),
+          gelar_belakang: toNullIfEmpty(payload.gelarBelakang),
           nama_lengkap: payload.namaLengkap,
           jenis_kelamin: payload.jenisKelamin,
           agama: payload.agama,

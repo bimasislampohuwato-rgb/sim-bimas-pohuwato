@@ -1,13 +1,6 @@
-import { getKuaProfilPageData } from '@/app/kua/profil/_actions/kua-profil';
-import ProfilKuaClient from './ProfilKuaClient';
+import { redirect } from 'next/navigation';
 
-export default async function ProfilKuaPage() {
-  const { data, error } = await getKuaProfilPageData();
-
-  return (
-    <ProfilKuaClient
-      initialData={data}
-      initialError={error}
-    />
-  );
+export default function KuaProfilRedirectPage() {
+  // Satu pintu manajemen Profil Kantor (Kemenag Kabupaten & seluruh KUA)
+  redirect('/admin/master?section=profil_kantor');
 }

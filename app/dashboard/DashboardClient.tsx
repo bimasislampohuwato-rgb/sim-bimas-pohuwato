@@ -304,7 +304,7 @@ export default function DashboardClient({ data }: { data: DashboardData }) {
                     </div>
                   </Link>
                   <Link
-                    href={isAdminKua ? '/kua/profil' : '/admin/ptsp'}
+                    href={isAdminKua ? '/admin/master?section=profil_kantor' : '/admin/ptsp'}
                     className="bg-white rounded-2xl border border-slate-200 hover:border-emerald-400 p-4 shadow-2xs hover:shadow-sm transition flex items-center gap-3"
                   >
                     {isAdminKua ? (
