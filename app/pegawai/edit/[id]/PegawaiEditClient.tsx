@@ -177,7 +177,7 @@ export default function PegawaiEditClient({ initialData, initialError, pegawaiId
       tempat_lahir: formData.tempatLahir,
       tanggal_lahir: formData.tanggalLahir,
       no_hp: formData.noHp,
-      email: null,
+      email: pegawai?.email || null,
       alamat: formData.alamat,
       jabatan: riwayatJabatan[0]?.jabatan || '',
       unit_kerja: riwayatJabatan[0]?.unitKerja || '',

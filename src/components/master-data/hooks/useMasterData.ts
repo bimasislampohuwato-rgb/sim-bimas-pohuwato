@@ -254,7 +254,12 @@ export function useMasterData({
 
       let resolvedKuaId: string | null = prof?.kua_id || prof?.kuaId || null;
       let resolvedNamaKua: string =
-        prof?.nama_kua || prof?.namaKua || prof?.unit_kerja || prof?.unitKerja || '';
+        prof?.kua_wilayah ||
+        prof?.nama_kua ||
+        prof?.namaKua ||
+        prof?.unit_kerja ||
+        prof?.unitKerja ||
+        '';
 
       if (!superAdminFlag && (!resolvedKuaId || !resolvedNamaKua)) {
         const { data: pegByUser } = await supabase

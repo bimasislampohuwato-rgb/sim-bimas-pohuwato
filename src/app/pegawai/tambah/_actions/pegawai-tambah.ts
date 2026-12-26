@@ -98,6 +98,14 @@ function toNullIfEmpty(value: string | null | undefined): string | null {
   return trimmed === '' ? null : trimmed;
 }
 
+function toNumericOrNull(value: string | number | null | undefined): number | null {
+  if (value === null || value === undefined) return null;
+  const cleaned = String(value).trim().replace(',', '.');
+  if (!cleaned) return null;
+  const num = Number(cleaned);
+  return Number.isFinite(num) ? num : null;
+}
+
 export async function createPegawaiLengkap(payload: PegawaiLengkapPayload): Promise<{ success: boolean; error: string | null }> {
   const supabase = await createClient();
 
@@ -143,7 +151,7 @@ export async function createPegawaiLengkap(payload: PegawaiLengkapPayload): Prom
           nomor_sk: toNullIfEmpty(r.nomorSk),
           tanggal_sk: toNullIfEmpty(r.tanggalSk),
           tmt: toNullIfEmpty(r.tmt),
-          angka_kredit: toNullIfEmpty(r.angkaKredit),
+          angka_kredit: toNumericOrNull(r.angkaKredit),
         }));
 
       if (jabatanRecords.length > 0) {
