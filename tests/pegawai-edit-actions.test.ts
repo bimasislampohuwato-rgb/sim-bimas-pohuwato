@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const { mockFrom, mockGetUser } = vi.hoisted(() => {
+const { mockFrom, mockGetUser, mockRequireServerUser } = vi.hoisted(() => {
   const mockFrom = vi.fn();
   const mockGetUser = vi.fn();
-  return { mockFrom, mockGetUser };
+  const mockRequireServerUser = vi.fn();
+  return { mockFrom, mockGetUser, mockRequireServerUser };
 });
 
 vi.mock('@/lib/supabase/server', () => ({
@@ -11,6 +12,16 @@ vi.mock('@/lib/supabase/server', () => ({
     from: mockFrom,
     auth: { getUser: mockGetUser },
   })),
+}));
+
+vi.mock('@/lib/supabase/admin', () => ({
+  supabaseAdmin: {
+    from: mockFrom,
+  },
+}));
+
+vi.mock('@/lib/auth/api-auth', () => ({
+  requireServerUser: mockRequireServerUser,
 }));
 
 vi.mock('next/cache', () => ({
@@ -45,6 +56,17 @@ function setupTables(handlers: Record<string, any>) {
 beforeEach(() => {
   mockFrom.mockReset();
   mockGetUser.mockReset();
+  mockRequireServerUser.mockResolvedValue({
+    user: {
+      id: 'u-admin',
+      email: 'admin@kemenagpohuwato.go.id',
+      role: 'super_admin',
+      jabatanAdmin: null,
+      kuaWilayah: null,
+      isAdmin: true,
+      isSuperAdmin: true,
+    },
+  });
 });
 
 describe('getPegawaiEditPageData', () => {

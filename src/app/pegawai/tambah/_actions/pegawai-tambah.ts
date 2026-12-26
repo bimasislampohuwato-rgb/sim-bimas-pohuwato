@@ -1,6 +1,8 @@
 'use server';
 
 import { createClient } from '@/lib/supabase/server';
+import { supabaseAdmin } from '@/lib/supabase/admin';
+import { requireServerAdmin } from '@/lib/auth/api-auth';
 import { revalidatePath } from 'next/cache';
 
 export interface MasterJabatanItem {
@@ -107,11 +109,14 @@ function toNumericOrNull(value: string | number | null | undefined): number | nu
 }
 
 export async function createPegawaiLengkap(payload: PegawaiLengkapPayload): Promise<{ success: boolean; error: string | null }> {
-  const supabase = await createClient();
+  const auth = await requireServerAdmin();
+  if ('error' in auth) {
+    return { success: false, error: auth.error };
+  }
 
   try {
     // Insert main pegawai record
-    const { data: pegawaiData, error: pegawaiError } = await supabase
+    const { data: pegawaiData, error: pegawaiError } = await supabaseAdmin
       .from('pegawai')
       .insert([
         {
@@ -155,7 +160,7 @@ export async function createPegawaiLengkap(payload: PegawaiLengkapPayload): Prom
         }));
 
       if (jabatanRecords.length > 0) {
-        const { error: jabError } = await supabase.from('riwayat_jabatan').insert(jabatanRecords);
+        const { error: jabError } = await supabaseAdmin.from('riwayat_jabatan').insert(jabatanRecords);
         if (jabError) throw new Error(jabError.message);
       }
     }
@@ -172,7 +177,7 @@ export async function createPegawaiLengkap(payload: PegawaiLengkapPayload): Prom
         }));
 
       if (pendidikanRecords.length > 0) {
-        const { error: pendError } = await supabase.from('riwayat_pendidikan').insert(pendidikanRecords);
+        const { error: pendError } = await supabaseAdmin.from('riwayat_pendidikan').insert(pendidikanRecords);
         if (pendError) throw new Error(pendError.message);
       }
     }
@@ -190,7 +195,7 @@ export async function createPegawaiLengkap(payload: PegawaiLengkapPayload): Prom
         }));
 
       if (keluargaRecords.length > 0) {
-        const { error: kelError } = await supabase.from('data_keluarga').insert(keluargaRecords);
+        const { error: kelError } = await supabaseAdmin.from('data_keluarga').insert(keluargaRecords);
         if (kelError) throw new Error(kelError.message);
       }
     }

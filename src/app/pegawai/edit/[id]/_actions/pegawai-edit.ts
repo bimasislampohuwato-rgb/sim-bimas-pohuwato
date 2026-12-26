@@ -1,6 +1,8 @@
 'use server';
 
 import { createClient } from '@/lib/supabase/server';
+import { supabaseAdmin } from '@/lib/supabase/admin';
+import { requireServerUser } from '@/lib/auth/api-auth';
 import { revalidatePath } from 'next/cache';
 
 export interface MasterJabatanItem {
@@ -220,10 +222,41 @@ export async function updatePegawai(
   pegawaiId: string,
   payload: UpdatePegawaiPayload
 ): Promise<{ success: boolean; error: string | null }> {
-  const supabase = await createClient();
+  const auth = await requireServerUser();
+  if ('error' in auth) {
+    return { success: false, error: auth.error };
+  }
 
   try {
-    const { error } = await supabase
+    // Pastikan pegawai biasa hanya bisa mengedit datanya sendiri
+    if (!auth.user.isAdmin) {
+      const { data: targetRow, error: targetErr } = await supabaseAdmin
+        .from('pegawai')
+        .select('nip, email')
+        .eq('id', pegawaiId)
+        .maybeSingle();
+      if (targetErr || !targetRow) {
+        return { success: false, error: 'Data pegawai tidak ditemukan.' };
+      }
+      const { data: prof } = await supabaseAdmin
+        .from('profiles')
+        .select('nip, email')
+        .eq('id', auth.user.id)
+        .maybeSingle();
+      const matchNip = prof?.nip && targetRow.nip && prof.nip === targetRow.nip;
+      const matchEmail =
+        prof?.email &&
+        targetRow.email &&
+        prof.email.toLowerCase() === targetRow.email.toLowerCase();
+      if (!matchNip && !matchEmail) {
+        return {
+          success: false,
+          error: 'Forbidden: Anda hanya diperkenankan mengubah data kepegawaian sendiri.',
+        };
+      }
+    }
+
+    const { error } = await supabaseAdmin
       .from('pegawai')
       .update({
         nama_lengkap: payload.nama_lengkap,
@@ -255,7 +288,7 @@ export async function updatePegawai(
     if (error) throw new Error(error.message);
 
     if (payload.riwayatJabatan !== undefined) {
-      const { error: delJabError } = await supabase.from('riwayat_jabatan').delete().eq('pegawai_id', pegawaiId);
+      const { error: delJabError } = await supabaseAdmin.from('riwayat_jabatan').delete().eq('pegawai_id', pegawaiId);
       if (delJabError) throw new Error(delJabError.message);
 
       const jabatanRecords = payload.riwayatJabatan
@@ -272,13 +305,13 @@ export async function updatePegawai(
         }));
 
       if (jabatanRecords.length > 0) {
-        const { error: insJabError } = await supabase.from('riwayat_jabatan').insert(jabatanRecords);
+        const { error: insJabError } = await supabaseAdmin.from('riwayat_jabatan').insert(jabatanRecords);
         if (insJabError) throw new Error(insJabError.message);
       }
     }
 
     if (payload.riwayatPendidikan !== undefined) {
-      const { error: delPendError } = await supabase.from('riwayat_pendidikan').delete().eq('pegawai_id', pegawaiId);
+      const { error: delPendError } = await supabaseAdmin.from('riwayat_pendidikan').delete().eq('pegawai_id', pegawaiId);
       if (delPendError) throw new Error(delPendError.message);
 
       const pendidikanRecords = payload.riwayatPendidikan
@@ -291,13 +324,13 @@ export async function updatePegawai(
         }));
 
       if (pendidikanRecords.length > 0) {
-        const { error: insPendError } = await supabase.from('riwayat_pendidikan').insert(pendidikanRecords);
+        const { error: insPendError } = await supabaseAdmin.from('riwayat_pendidikan').insert(pendidikanRecords);
         if (insPendError) throw new Error(insPendError.message);
       }
     }
 
     if (payload.dataKeluarga !== undefined) {
-      const { error: delKelError } = await supabase.from('data_keluarga').delete().eq('pegawai_id', pegawaiId);
+      const { error: delKelError } = await supabaseAdmin.from('data_keluarga').delete().eq('pegawai_id', pegawaiId);
       if (delKelError) throw new Error(delKelError.message);
 
       const keluargaRecords = payload.dataKeluarga
@@ -311,7 +344,7 @@ export async function updatePegawai(
         }));
 
       if (keluargaRecords.length > 0) {
-        const { error: insKelError } = await supabase.from('data_keluarga').insert(keluargaRecords);
+        const { error: insKelError } = await supabaseAdmin.from('data_keluarga').insert(keluargaRecords);
         if (insKelError) throw new Error(insKelError.message);
       }
     }
