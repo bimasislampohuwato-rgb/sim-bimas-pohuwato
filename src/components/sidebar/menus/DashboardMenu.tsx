@@ -12,10 +12,10 @@ interface MenuItemProps {
 export function DashboardMenu({ onItemClick, pathname }: MenuItemProps) {
   return (
     <Link
-      href="/pegawai"
+      href="/dashboard"
       onClick={onItemClick}
       className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition ${
-        pathname === '/pegawai'
+        pathname === '/dashboard'
           ? 'bg-emerald-600 text-white font-bold shadow-md shadow-emerald-600/20'
           : 'text-emerald-200/80 hover:bg-emerald-800/40 hover:text-white'
       }`}

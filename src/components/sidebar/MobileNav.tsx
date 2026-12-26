@@ -28,9 +28,9 @@ export function MobileNav({ onItemClick }: MobileNavProps) {
     : [
         {
           label: 'Dashboard',
-          href: '/pegawai',
+          href: '/dashboard',
           icon: <BarChart3 className="w-5 h-5" />,
-          active: pathname === '/pegawai',
+          active: pathname === '/dashboard',
         },
         {
           label: isSuperAdmin || isAdminBimas ? 'PTSP' : 'Profil KUA',

@@ -1,7 +1,8 @@
 'use server';
 
-import { prisma } from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
+import { supabaseAdmin } from '@/lib/supabase/admin';
+import { requireServerAdmin, requireServerUser } from '@/lib/auth/api-auth';
 
 export interface KuaProfileData {
   id: string;
@@ -29,15 +30,50 @@ export interface KuaProfilPageData {
   }>;
 }
 
-export async function getKuaProfilPageData(): Promise<{ data: KuaProfilPageData | null; error: string | null }> {
+export async function getKuaProfilPageData(): Promise<{
+  data: KuaProfilPageData | null;
+  error: string | null;
+}> {
+  const auth = await requireServerUser();
+  if ('error' in auth) return { data: null, error: auth.error };
+
   try {
-    const kuaProfile = await prisma.kuaProfile.findFirst({
-      include: {
-        MasterKecamatan: {
-          select: { namaKecamatan: true, kodeKecamatan: true },
-        },
-      },
-    });
+    let query = supabaseAdmin.from('KuaProfile').select('*');
+
+    // Jika user adalah admin_kua dengan wilayah tertentu, prioritaskan profil KUA miliknya
+    if (auth.user.jabatanAdmin === 'admin_kua' && auth.user.kuaWilayah) {
+      query = query.ilike('namaKua', `%${auth.user.kuaWilayah.trim()}%`);
+    }
+
+    const { data: rows, error } = await query.limit(1);
+    if (error) throw error;
+
+    let kuaProfile = rows && rows.length > 0 ? rows[0] : null;
+
+    // Fallback jika filter wilayah tidak cocok persis
+    if (!kuaProfile) {
+      const { data: fallbackRows, error: fallbackError } = await supabaseAdmin
+        .from('KuaProfile')
+        .select('*')
+        .limit(1);
+      if (fallbackError) throw fallbackError;
+      kuaProfile = fallbackRows && fallbackRows.length > 0 ? fallbackRows[0] : null;
+    }
+
+    let kecamatanInfo: { namaKecamatan: string | null; kodeKecamatan: string | null } | null = null;
+    if (kuaProfile?.kecamatanId) {
+      const { data: kecRow } = await supabaseAdmin
+        .from('MasterKecamatan')
+        .select('namaKecamatan, kodeKecamatan')
+        .eq('id', kuaProfile.kecamatanId)
+        .maybeSingle();
+      if (kecRow) {
+        kecamatanInfo = {
+          namaKecamatan: kecRow.namaKecamatan ?? null,
+          kodeKecamatan: kecRow.kodeKecamatan ?? null,
+        };
+      }
+    }
 
     const riwayatKepala = [
       { id: 1, nama: 'H. Rais Abaidata, S.Ag, M.H', periode: '2023 - Sekarang', nip: '197501012000031002' },
@@ -51,27 +87,23 @@ export async function getKuaProfilPageData(): Promise<{ data: KuaProfilPageData 
           ? {
               id: kuaProfile.id,
               namaKua: kuaProfile.namaKua,
-              alamat: kuaProfile.alamat,
-              telepon: kuaProfile.telepon,
-              email: kuaProfile.email,
-              kepalaKuaNip: kuaProfile.kepalaKuaNip,
-              kecamatanId: kuaProfile.kecamatanId,
+              alamat: kuaProfile.alamat || '',
+              telepon: kuaProfile.telepon ?? null,
+              email: kuaProfile.email ?? null,
+              kepalaKuaNip: kuaProfile.kepalaKuaNip ?? null,
+              kecamatanId: kuaProfile.kecamatanId || '',
               createdAt: kuaProfile.createdAt,
               updatedAt: kuaProfile.updatedAt,
-              kecamatan: kuaProfile.MasterKecamatan
-                ? {
-                    namaKecamatan: kuaProfile.MasterKecamatan.namaKecamatan,
-                    kodeKecamatan: kuaProfile.MasterKecamatan.kodeKecamatan,
-                  }
-                : null,
+              kecamatan: kecamatanInfo,
             }
           : null,
         riwayatKepala,
       },
       error: null,
     };
-  } catch (err: any) {
-    return { data: null, error: err?.message || 'Gagal memuat data profil KUA' };
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Gagal memuat data profil KUA';
+    return { data: null, error: message };
   }
 }
 
@@ -85,29 +117,35 @@ export async function updateKuaProfil(
     kepalaKuaNip?: string | null;
   }
 ): Promise<{ success: boolean; error: string | null }> {
+  const auth = await requireServerAdmin();
+  if ('error' in auth) return { success: false, error: auth.error };
+
   if (!id) {
     return { success: false, error: 'ID profil tidak valid.' };
   }
 
   try {
-    await prisma.kuaProfile.update({
-      where: { id },
-      data: {
-        ...(payload.namaKua !== undefined ? { namaKua: payload.namaKua } : {}),
-        ...(payload.alamat !== undefined ? { alamat: payload.alamat } : {}),
-        ...(payload.telepon !== undefined ? { telepon: payload.telepon } : {}),
-        ...(payload.email !== undefined ? { email: payload.email } : {}),
-        ...(payload.kepalaKuaNip !== undefined ? { kepalaKuaNip: payload.kepalaKuaNip } : {}),
-        updatedAt: new Date(),
-      },
-    });
+    const updateData: Record<string, unknown> = {
+      updatedAt: new Date().toISOString(),
+    };
+    if (payload.namaKua !== undefined) updateData.namaKua = payload.namaKua;
+    if (payload.alamat !== undefined) updateData.alamat = payload.alamat;
+    if (payload.telepon !== undefined) updateData.telepon = payload.telepon;
+    if (payload.email !== undefined) updateData.email = payload.email;
+    if (payload.kepalaKuaNip !== undefined) updateData.kepalaKuaNip = payload.kepalaKuaNip;
+
+    const { error } = await supabaseAdmin
+      .from('KuaProfile')
+      .update(updateData)
+      .eq('id', id);
+
+    if (error) return { success: false, error: error.message };
 
     revalidatePath('/kua/profil');
+    revalidatePath('/admin/master');
     return { success: true, error: null };
-  } catch (err: any) {
-    if (err?.code === 'P2025') {
-      return { success: false, error: 'Profil KUA tidak ditemukan di database.' };
-    }
-    return { success: false, error: err?.message || 'Terjadi kesalahan.' };
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Terjadi kesalahan.';
+    return { success: false, error: message };
   }
 }

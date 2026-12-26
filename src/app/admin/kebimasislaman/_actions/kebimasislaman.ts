@@ -1,7 +1,7 @@
 'use server';
 
 import { createClient } from '@/lib/supabase/server';
-import { prisma } from '@/lib/prisma';
+import { supabaseAdmin } from '@/lib/supabase/admin';
 import { requireServerAdmin } from '@/lib/auth/api-auth';
 import { revalidatePath } from 'next/cache';
 
@@ -347,13 +347,26 @@ export async function saveProfilKua(formData: {
           ? crypto.randomUUID()
           : `pk_kua_${Date.now()}`;
 
-    await prisma.profil_kantor.upsert({
-      where: { id },
-      create: { id, ...data, created_at: now },
-      update: { ...data, updated_at: now },
-    });
+    const nowIso = now.toISOString();
+    const { error: upsertError } = await supabaseAdmin
+      .from('profil_kantor')
+      .upsert(
+        {
+          id,
+          ...data,
+          created_at: nowIso,
+          updated_at: nowIso,
+        },
+        { onConflict: 'id' }
+      );
+
+    if (upsertError) {
+      return { success: false, error: upsertError.message };
+    }
 
     revalidatePath('/admin/kebimasislaman');
+    revalidatePath('/admin/master');
+    revalidatePath('/kua/profil');
     return { success: true, error: null };
   } catch (err: any) {
     return { success: false, error: err?.message || 'Terjadi kesalahan.' };

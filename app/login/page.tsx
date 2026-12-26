@@ -62,14 +62,14 @@ export default function LoginPage() {
 
       if (profileError || !profileData) {
         localStorage.setItem('active_mode', 'pegawai');
-        window.location.href = '/pegawai';
+        window.location.href = '/dashboard';
         return;
       }
 
       // 1. Jika Super Admin -> Langsung masuk mode Super Admin
       if (profileData.role === 'super_admin') {
         localStorage.setItem('active_mode', 'super_admin');
-        window.location.href = '/pegawai';
+        window.location.href = '/dashboard';
         return;
       }
 
@@ -83,7 +83,7 @@ export default function LoginPage() {
 
       // 3. Jika Pegawai biasa -> Langsung masuk mode Pegawai
       localStorage.setItem('active_mode', 'pegawai');
-      window.location.href = '/pegawai';
+      window.location.href = '/dashboard';
 
     } catch (error: any) {
       setErrorMessage(error.message || 'Terjadi kesalahan saat masuk.');
@@ -97,7 +97,7 @@ export default function LoginPage() {
     } else {
       localStorage.setItem('active_mode', 'pegawai');
     }
-    window.location.href = '/pegawai';
+    window.location.href = '/dashboard';
   };
 
   return (

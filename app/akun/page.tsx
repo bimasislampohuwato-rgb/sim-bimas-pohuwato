@@ -157,8 +157,8 @@ export default function PengaturanAkunPage() {
       setSelectedFile(null);
       setPasswordBaru('');
       setKonfirmasiSandi('');
-      triggerToast('success', 'Sandi Berhasil Diganti', 'Mengalihkan ke halaman utama...');
-      setTimeout(() => router.push('/pegawai'), 1000);
+      triggerToast('success', 'Sandi Berhasil Diganti', 'Mengalihkan ke beranda utama...');
+      setTimeout(() => router.push('/dashboard'), 1000);
     } else {
       setFotoUrl(finalFotoUrl);
       setSelectedFile(null);

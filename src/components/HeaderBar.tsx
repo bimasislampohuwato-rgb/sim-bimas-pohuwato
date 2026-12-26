@@ -42,17 +42,11 @@ export default function HeaderBar() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const getModeHomeRoute = (mode: string) => {
-    if (mode === 'admin_bimas') return '/admin/ptsp';
-    if (mode === 'admin_kua') return '/kua/profil';
-    return '/pegawai'; // super_admin & pegawai
-  };
-
   const handleSwitchMode = (mode: string) => {
     setActiveMode(mode);
     localStorage.setItem('active_mode', mode);
     setDropdownOpen(false);
-    window.location.href = getModeHomeRoute(mode);
+    window.location.href = '/dashboard';
   };
 
   const handleLogout = async () => {
