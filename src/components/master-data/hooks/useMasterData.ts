@@ -3,7 +3,10 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase/client';
-import { saveProfilKantorRecord } from '@/app/admin/master/_actions/profil-kantor';
+import {
+  getProfilKantorRecords,
+  saveProfilKantorRecord,
+} from '@/app/admin/master/_actions/profil-kantor';
 import type {
   PegawaiRefItem,
   ProfilKantorData,
@@ -313,10 +316,7 @@ export function useMasterData({
       scope: UserScope,
       kuaRowsFromMaster: any[]
     ) => {
-      const { data: pkRows, error: pkErr } = await supabase
-        .from('profil_kantor')
-        .select('*')
-        .limit(100);
+      const { data: pkRows, error: pkErr } = await getProfilKantorRecords();
 
       let savedUnits: ProfilKantorData[] = [];
       if (!pkErr && Array.isArray(pkRows) && pkRows.length > 0) {

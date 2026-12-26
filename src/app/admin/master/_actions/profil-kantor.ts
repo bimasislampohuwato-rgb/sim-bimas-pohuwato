@@ -5,6 +5,27 @@ import { requireServerAdmin } from '@/lib/auth/api-auth';
 import { revalidatePath } from 'next/cache';
 import type { ProfilKantorData } from '@/components/master-data/types';
 
+export async function getProfilKantorRecords(): Promise<{
+  data: Record<string, unknown>[];
+  error: string | null;
+}> {
+  const auth = await requireServerAdmin();
+  if ('error' in auth) return { data: [], error: auth.error };
+
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('profil_kantor')
+      .select('*')
+      .limit(100);
+
+    if (error) return { data: [], error: error.message };
+    return { data: (data || []) as Record<string, unknown>[], error: null };
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Gagal memuat profil kantor.';
+    return { data: [], error: message };
+  }
+}
+
 export async function saveProfilKantorRecord(
   payload: ProfilKantorData,
   id?: string | null,
