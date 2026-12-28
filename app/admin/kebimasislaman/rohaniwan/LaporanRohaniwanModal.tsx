@@ -8,11 +8,13 @@ import {
   type LayananRohaniwanItem,
   type PejabatSigner,
   type ProfilKantorKop,
+  type RohaniwanPejabatItem,
 } from '@/lib/rohaniwan/types';
 
 interface LaporanRohaniwanModalProps {
   item: LayananRohaniwanItem | null;
   profilKantor: ProfilKantorKop;
+  pejabatList: RohaniwanPejabatItem[];
   kasiBimas: PejabatSigner;
   currentUser: { nama: string; nip: string };
   onClose: () => void;
@@ -30,22 +32,35 @@ function escapeHtml(text: string): string {
 export default function LaporanRohaniwanModal({
   item,
   profilKantor,
+  pejabatList,
   kasiBimas,
   currentUser,
   onClose,
 }: LaporanRohaniwanModalProps) {
   const [pjNama, setPjNama] = useState('');
   const [pjNip, setPjNip] = useState('');
+  const [pjJabatan, setPjJabatan] = useState('Penanggung Jawab');
   const [kasiNama, setKasiNama] = useState('');
   const [kasiNip, setKasiNip] = useState('');
+  const [kasiJabatan, setKasiJabatan] = useState('Kepala Seksi Bimas Islam');
   const [kotaTanggal, setKotaTanggal] = useState('');
+
+  const kasiOptions = pejabatList.filter((p) => p.kategori === 'KEPALA_SEKSI' && p.is_active);
+  const pjOptions = pejabatList.filter((p) => p.kategori === 'PENANGGUNG_JAWAB' && p.is_active);
 
   useEffect(() => {
     if (!item) return;
-    setPjNama(item.pj_nama || currentUser.nama || '');
-    setPjNip(item.pj_nip || currentUser.nip || '');
-    setKasiNama(item.kasi_nama || kasiBimas.nama || '');
-    setKasiNip(item.kasi_nip || kasiBimas.nip || '');
+    const defaultPj = pjOptions.find((p) => p.is_default) || pjOptions[0];
+    const defaultKasi = kasiOptions.find((p) => p.is_default) || kasiOptions[0];
+
+    setPjNama(item.pj_nama || defaultPj?.nama_lengkap || currentUser.nama || '');
+    setPjNip(item.pj_nip || defaultPj?.nip || currentUser.nip || '');
+    setPjJabatan(item.pj_jabatan || defaultPj?.jabatan || 'Penanggung Jawab');
+    setKasiNama(item.kasi_nama || defaultKasi?.nama_lengkap || kasiBimas.nama || '');
+    setKasiNip(item.kasi_nip || defaultKasi?.nip || kasiBimas.nip || '');
+    setKasiJabatan(
+      item.kasi_jabatan || defaultKasi?.jabatan || kasiBimas.jabatan || 'Kepala Seksi Bimas Islam'
+    );
     setKotaTanggal(`Pohuwato, ${formatTanggalIndo(new Date().toISOString().slice(0, 10))}`);
   }, [item, kasiBimas, currentUser]);
 
@@ -297,14 +312,14 @@ export default function LaporanRohaniwanModal({
   <div class="ttd-wrap">
     <div class="ttd-box">
       <div>Mengetahui,</div>
-      <div>${escapeHtml(kasiBimas.jabatan || 'Kepala Seksi Bimas Islam')}</div>
+      <div>${escapeHtml(kasiJabatan || 'Kepala Seksi Bimas Islam')}</div>
       <div class="ttd-space"></div>
       <div class="ttd-name">${escapeHtml(kasiNama || '..................................................')}</div>
       <div>NIP. ${escapeHtml(kasiNip || '..............................')}</div>
     </div>
     <div class="ttd-box">
       <div>${escapeHtml(kotaTanggal)}</div>
-      <div>Penanggung Jawab,</div>
+      <div>${escapeHtml(pjJabatan || 'Penanggung Jawab')},</div>
       <div class="ttd-space"></div>
       <div class="ttd-name">${escapeHtml(pjNama || '..................................................')}</div>
       <div>NIP. ${escapeHtml(pjNip || '..............................')}</div>
@@ -351,8 +366,29 @@ export default function LaporanRohaniwanModal({
         <div className="px-5 py-3 bg-slate-50 border-b border-slate-200 grid grid-cols-1 md:grid-cols-3 gap-3 shrink-0">
           <div className="space-y-1">
             <label className="text-[10px] font-bold uppercase text-slate-500">
-              Penanggung Jawab (Nama & NIP)
+              Penanggung Jawab / Ketua Tim
             </label>
+            {pjOptions.length > 0 && (
+              <select
+                defaultValue=""
+                onChange={(e) => {
+                  const picked = pjOptions.find((p) => p.id === e.target.value);
+                  if (picked) {
+                    setPjNama(picked.nama_lengkap);
+                    setPjNip(picked.nip);
+                    setPjJabatan(picked.jabatan);
+                  }
+                }}
+                className="w-full rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-1 text-[11px] font-medium text-emerald-900"
+              >
+                <option value="">— Pilih Referensi PJ —</option>
+                {pjOptions.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.nama_lengkap} ({p.jabatan})
+                  </option>
+                ))}
+              </select>
+            )}
             <input
               type="text"
               value={pjNama}
@@ -367,12 +403,40 @@ export default function LaporanRohaniwanModal({
               placeholder="NIP Penanggung Jawab"
               className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
             />
+            <input
+              type="text"
+              value={pjJabatan}
+              onChange={(e) => setPjJabatan(e.target.value)}
+              placeholder="Jabatan Penanggung Jawab"
+              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+            />
           </div>
 
           <div className="space-y-1">
             <label className="text-[10px] font-bold uppercase text-slate-500">
-              Mengetahui: Kepala Seksi Bimas Islam
+              Mengetahui: Kepala Seksi
             </label>
+            {kasiOptions.length > 0 && (
+              <select
+                defaultValue=""
+                onChange={(e) => {
+                  const picked = kasiOptions.find((p) => p.id === e.target.value);
+                  if (picked) {
+                    setKasiNama(picked.nama_lengkap);
+                    setKasiNip(picked.nip);
+                    setKasiJabatan(picked.jabatan);
+                  }
+                }}
+                className="w-full rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-1 text-[11px] font-medium text-emerald-900"
+              >
+                <option value="">— Pilih Referensi Kasi —</option>
+                {kasiOptions.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.nama_lengkap} ({p.jabatan})
+                  </option>
+                ))}
+              </select>
+            )}
             <input
               type="text"
               value={kasiNama}
@@ -385,6 +449,13 @@ export default function LaporanRohaniwanModal({
               value={kasiNip}
               onChange={(e) => setKasiNip(e.target.value)}
               placeholder="NIP Kepala Seksi Bimas Islam"
+              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+            />
+            <input
+              type="text"
+              value={kasiJabatan}
+              onChange={(e) => setKasiJabatan(e.target.value)}
+              placeholder="Jabatan Kepala Seksi"
               className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
             />
           </div>
@@ -612,7 +683,7 @@ export default function LaporanRohaniwanModal({
             <div className="grid grid-cols-2 gap-6 pt-6 text-xs">
               <div>
                 <p>Mengetahui,</p>
-                <p>{kasiBimas.jabatan || 'Kepala Seksi Bimas Islam'}</p>
+                <p>{kasiJabatan || 'Kepala Seksi Bimas Islam'}</p>
                 <div className="h-16" />
                 <p className="font-bold underline">
                   {kasiNama || '............................................'}
@@ -621,7 +692,7 @@ export default function LaporanRohaniwanModal({
               </div>
               <div>
                 <p>{kotaTanggal}</p>
-                <p>Penanggung Jawab,</p>
+                <p>{pjJabatan || 'Penanggung Jawab'},</p>
                 <div className="h-16" />
                 <p className="font-bold underline">
                   {pjNama || '............................................'}

@@ -23,9 +23,10 @@ import {
   type JenisLayananRohaniwan,
   type LayananRohaniwanItem,
   type PejabatSigner,
-  type PegawaiPickerItem,
   type PeranPetugas,
   type PetugasRohaniwan,
+  type RohaniwanDaftarPetugasItem,
+  type RohaniwanPejabatItem,
   type StatusLayananRohaniwan,
 } from '@/lib/rohaniwan/types';
 import { saveRohaniwanItem } from '@/app/admin/kebimasislaman/_actions/rohaniwan';
@@ -34,7 +35,8 @@ interface RohaniwanFormModalProps {
   open: boolean;
   initialTab: 'permohonan' | 'pelaksanaan';
   editItem: LayananRohaniwanItem | null;
-  pegawaiOptions: PegawaiPickerItem[];
+  daftarPetugasList: RohaniwanDaftarPetugasItem[];
+  pejabatList: RohaniwanPejabatItem[];
   kasiBimas: PejabatSigner;
   currentUser: { nama: string; nip: string };
   onClose: () => void;
@@ -104,7 +106,8 @@ export default function RohaniwanFormModal({
   open,
   initialTab,
   editItem,
-  pegawaiOptions,
+  daftarPetugasList,
+  pejabatList,
   kasiBimas,
   currentUser,
   onClose,
@@ -140,8 +143,14 @@ export default function RohaniwanFormModal({
   // TTD fields
   const [pjNama, setPjNama] = useState('');
   const [pjNip, setPjNip] = useState('');
+  const [pjJabatan, setPjJabatan] = useState('Penanggung Jawab');
   const [kasiNama, setKasiNama] = useState('');
   const [kasiNip, setKasiNip] = useState('');
+  const [kasiJabatan, setKasiJabatan] = useState('Kepala Seksi Bimas Islam');
+
+  const kasiOptions = pejabatList.filter((p) => p.kategori === 'KEPALA_SEKSI' && p.is_active);
+  const pjOptions = pejabatList.filter((p) => p.kategori === 'PENANGGUNG_JAWAB' && p.is_active);
+  const activeRohaniwanOptions = daftarPetugasList.filter((d) => d.is_active);
 
   useEffect(() => {
     if (!open) return;
@@ -170,11 +179,21 @@ export default function RohaniwanFormModal({
       setStUrl(editItem.file_surat_tugas_url);
       setStName(editItem.file_surat_tugas_name);
       setFotos(editItem.foto_kegiatan_urls.map((f) => ({ ...f })));
-      setPjNama(editItem.pj_nama || currentUser.nama || '');
-      setPjNip(editItem.pj_nip || currentUser.nip || '');
-      setKasiNama(editItem.kasi_nama || kasiBimas.nama || '');
-      setKasiNip(editItem.kasi_nip || kasiBimas.nip || '');
+      const defaultPj = pjOptions.find((p) => p.is_default) || pjOptions[0];
+      const defaultKasi = kasiOptions.find((p) => p.is_default) || kasiOptions[0];
+
+      setPjNama(editItem.pj_nama || defaultPj?.nama_lengkap || currentUser.nama || '');
+      setPjNip(editItem.pj_nip || defaultPj?.nip || currentUser.nip || '');
+      setPjJabatan(editItem.pj_jabatan || defaultPj?.jabatan || 'Penanggung Jawab');
+      setKasiNama(editItem.kasi_nama || defaultKasi?.nama_lengkap || kasiBimas.nama || '');
+      setKasiNip(editItem.kasi_nip || defaultKasi?.nip || kasiBimas.nip || '');
+      setKasiJabatan(
+        editItem.kasi_jabatan || defaultKasi?.jabatan || kasiBimas.jabatan || 'Kepala Seksi Bimas Islam'
+      );
     } else {
+      const defaultPj = pjOptions.find((p) => p.is_default) || pjOptions[0];
+      const defaultKasi = kasiOptions.find((p) => p.is_default) || kasiOptions[0];
+
       setJenisLayanan('ROHANIWAN_DAN_PEMBACA_DOA');
       setInstansiPemohon('');
       setNomorSurat('');
@@ -191,10 +210,12 @@ export default function RohaniwanFormModal({
       setStUrl(null);
       setStName(null);
       setFotos([]);
-      setPjNama(currentUser.nama || '');
-      setPjNip(currentUser.nip || '');
-      setKasiNama(kasiBimas.nama || '');
-      setKasiNip(kasiBimas.nip || '');
+      setPjNama(defaultPj?.nama_lengkap || currentUser.nama || '');
+      setPjNip(defaultPj?.nip || currentUser.nip || '');
+      setPjJabatan(defaultPj?.jabatan || 'Penanggung Jawab');
+      setKasiNama(defaultKasi?.nama_lengkap || kasiBimas.nama || '');
+      setKasiNip(defaultKasi?.nip || kasiBimas.nip || '');
+      setKasiJabatan(defaultKasi?.jabatan || kasiBimas.jabatan || 'Kepala Seksi Bimas Islam');
     }
   }, [open, initialTab, editItem, currentUser, kasiBimas]);
 
@@ -277,14 +298,15 @@ export default function RohaniwanFormModal({
       handleUpdatePetugas(petugasId, { pegawai_id: null });
       return;
     }
-    const found = pegawaiOptions.find((p) => p.id === pegawaiId);
+    const found = activeRohaniwanOptions.find((p) => p.pegawai_id === pegawaiId);
     if (!found) return;
     handleUpdatePetugas(petugasId, {
-      pegawai_id: found.id,
+      pegawai_id: found.pegawai_id,
       nama_lengkap: found.nama_lengkap,
       nip: found.nip,
       pangkat_gol: found.pangkat_gol,
       jabatan: found.jabatan,
+      peran: found.peran_default,
     });
   };
 
@@ -320,8 +342,10 @@ export default function RohaniwanFormModal({
         catatan,
         pj_nama: pjNama,
         pj_nip: pjNip,
+        pj_jabatan: pjJabatan,
         kasi_nama: kasiNama,
         kasi_nip: kasiNip,
+        kasi_jabatan: kasiJabatan,
       });
 
       if (!res.success || !res.data) {
@@ -656,17 +680,21 @@ export default function RohaniwanFormModal({
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                             <div>
                               <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                                Ambil Cepat dari Data Pegawai (Opsional)
+                                Ambil Cepat dari Daftar Rohaniwan & Doa (Opsional)
                               </label>
                               <select
                                 value={ptg.pegawai_id || ''}
                                 onChange={(e) => handlePickPegawai(ptg.id, e.target.value)}
                                 className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
                               >
-                                <option value="">— Pilih Pegawai / Input Manual —</option>
-                                {pegawaiOptions.map((peg) => (
-                                  <option key={peg.id} value={peg.id}>
-                                    {peg.nama_lengkap} {peg.nip ? `(${peg.nip})` : ''}
+                                <option value="">
+                                  {activeRohaniwanOptions.length > 0
+                                    ? '— Pilih dari Daftar Rohaniwan / Input Manual —'
+                                    : '— Belum ada Daftar Rohaniwan (Input Manual) —'}
+                                </option>
+                                {activeRohaniwanOptions.map((peg) => (
+                                  <option key={peg.id} value={peg.pegawai_id}>
+                                    {peg.nama_lengkap} {peg.nip ? `(${peg.nip})` : ''} — {peg.peran_default}
                                   </option>
                                 ))}
                               </select>
@@ -904,8 +932,29 @@ export default function RohaniwanFormModal({
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
                       <p className="text-[11px] font-bold text-slate-700 uppercase tracking-wide">
-                        Penanggung Jawab
+                        Penanggung Jawab / Ketua Tim
                       </p>
+                      {pjOptions.length > 0 && (
+                        <select
+                          defaultValue=""
+                          onChange={(e) => {
+                            const picked = pjOptions.find((p) => p.id === e.target.value);
+                            if (picked) {
+                              setPjNama(picked.nama_lengkap);
+                              setPjNip(picked.nip);
+                              setPjJabatan(picked.jabatan);
+                            }
+                          }}
+                          className="w-full rounded-lg border border-emerald-300 bg-emerald-50/60 px-2.5 py-2 text-xs font-medium text-emerald-900"
+                        >
+                          <option value="">— Pilih dari Daftar Penanggung Jawab —</option>
+                          {pjOptions.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.nama_lengkap} ({p.jabatan})
+                            </option>
+                          ))}
+                        </select>
+                      )}
                       <input
                         type="text"
                         value={pjNama}
@@ -920,11 +969,39 @@ export default function RohaniwanFormModal({
                         placeholder="NIP Penanggung Jawab"
                         className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
                       />
+                      <input
+                        type="text"
+                        value={pjJabatan}
+                        onChange={(e) => setPjJabatan(e.target.value)}
+                        placeholder="Jabatan (Contoh: Ketua Tim / Penanggung Jawab)"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
+                      />
                     </div>
                     <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
                       <p className="text-[11px] font-bold text-slate-700 uppercase tracking-wide">
-                        Mengetahui: Kepala Seksi Bimas Islam
+                        Mengetahui: Kepala Seksi
                       </p>
+                      {kasiOptions.length > 0 && (
+                        <select
+                          defaultValue=""
+                          onChange={(e) => {
+                            const picked = kasiOptions.find((p) => p.id === e.target.value);
+                            if (picked) {
+                              setKasiNama(picked.nama_lengkap);
+                              setKasiNip(picked.nip);
+                              setKasiJabatan(picked.jabatan);
+                            }
+                          }}
+                          className="w-full rounded-lg border border-emerald-300 bg-emerald-50/60 px-2.5 py-2 text-xs font-medium text-emerald-900"
+                        >
+                          <option value="">— Pilih dari Daftar Kepala Seksi —</option>
+                          {kasiOptions.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.nama_lengkap} ({p.jabatan})
+                            </option>
+                          ))}
+                        </select>
+                      )}
                       <input
                         type="text"
                         value={kasiNama}
@@ -937,6 +1014,13 @@ export default function RohaniwanFormModal({
                         value={kasiNip}
                         onChange={(e) => setKasiNip(e.target.value)}
                         placeholder="NIP Kepala Seksi Bimas Islam"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
+                      />
+                      <input
+                        type="text"
+                        value={kasiJabatan}
+                        onChange={(e) => setKasiJabatan(e.target.value)}
+                        placeholder="Jabatan (Contoh: Kepala Seksi Bimas Islam)"
                         className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
                       />
                     </div>

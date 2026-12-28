@@ -7,22 +7,27 @@ import { requireServerAdminBimas } from '@/lib/auth/api-auth';
 import type {
   FotoKegiatanItem,
   JenisLayananRohaniwan,
+  KategoriPejabatRohaniwan,
   LayananRohaniwanItem,
   PejabatSigner,
   PegawaiPickerItem,
+  PeranPetugas,
   PetugasRohaniwan,
   ProfilKantorKop,
+  RohaniwanDaftarPetugasItem,
   RohaniwanPageData,
+  RohaniwanPejabatItem,
   StatusLayananRohaniwan,
 } from '@/lib/rohaniwan/types';
 
-function isMissingTableError(error: any): boolean {
+function isMissingTableError(error: any, tableName?: string): boolean {
   const msg = String(error?.message || '').toLowerCase();
   const code = String(error?.code || '');
+  if (code === '42P01' || code === 'PGRST205') return true;
+  const target = tableName ? tableName.toLowerCase() : 'layanan_rohaniwan';
   return (
-    code === '42P01' ||
-    code === 'PGRST205' ||
-    msg.includes('layanan_rohaniwan') && (msg.includes('does not exist') || msg.includes('not find the table'))
+    msg.includes(target) &&
+    (msg.includes('does not exist') || msg.includes('not find the table'))
   );
 }
 
@@ -93,11 +98,45 @@ function normalizeRow(row: any): LayananRohaniwanItem {
     catatan: row.catatan || null,
     pj_nama: row.pj_nama || null,
     pj_nip: row.pj_nip || null,
+    pj_jabatan: row.pj_jabatan || null,
     kasi_nama: row.kasi_nama || null,
     kasi_nip: row.kasi_nip || null,
+    kasi_jabatan: row.kasi_jabatan || null,
     created_by: row.created_by || null,
     created_at: row.created_at || undefined,
     updated_at: row.updated_at || undefined,
+  };
+}
+
+function normalizePejabatRow(row: any): RohaniwanPejabatItem {
+  const kategori: KategoriPejabatRohaniwan =
+    row.kategori === 'KEPALA_SEKSI' ? 'KEPALA_SEKSI' : 'PENANGGUNG_JAWAB';
+  return {
+    id: String(row.id),
+    kategori,
+    pegawai_id: row.pegawai_id ? String(row.pegawai_id) : null,
+    nama_lengkap: String(row.nama_lengkap || '').trim(),
+    nip: String(row.nip || '').trim(),
+    jabatan: String(row.jabatan || '').trim(),
+    is_default: Boolean(row.is_default),
+    is_active: row.is_active !== false,
+  };
+}
+
+function normalizeDaftarPetugasRow(row: any): RohaniwanDaftarPetugasItem {
+  const peran: PeranPetugas =
+    row.peran_default === 'Rohaniwan' || row.peran_default === 'Pembaca Doa'
+      ? row.peran_default
+      : 'Rohaniwan & Pembaca Doa';
+  return {
+    id: String(row.id),
+    pegawai_id: String(row.pegawai_id),
+    nama_lengkap: String(row.nama_lengkap || '').trim(),
+    nip: String(row.nip || '').trim(),
+    pangkat_gol: String(row.pangkat_gol || '').trim(),
+    jabatan: String(row.jabatan || '').trim(),
+    peran_default: peran,
+    is_active: row.is_active !== false,
   };
 }
 
@@ -164,7 +203,16 @@ export async function getRohaniwanPageData(): Promise<{
   const supabase = await createClient();
 
   try {
-    const [itemsRes, pegawaiRes, pejabatRes, profilRes, logoRes, userProfRes] = await Promise.all([
+    const [
+      itemsRes,
+      pegawaiRes,
+      pejabatRes,
+      profilRes,
+      logoRes,
+      userProfRes,
+      refPejabatRes,
+      daftarPetugasRes,
+    ] = await Promise.all([
       supabaseAdmin
         .from('layanan_rohaniwan')
         .select('*')
@@ -186,12 +234,32 @@ export async function getRohaniwanPageData(): Promise<{
         .select('nama_lengkap, nip')
         .eq('id', auth.user.id)
         .maybeSingle(),
+      supabaseAdmin
+        .from('rohaniwan_pejabat')
+        .select('*')
+        .order('is_default', { ascending: false })
+        .order('nama_lengkap', { ascending: true }),
+      supabaseAdmin
+        .from('rohaniwan_daftar_petugas')
+        .select('*')
+        .order('nama_lengkap', { ascending: true }),
     ]);
 
-    const needsMigration = Boolean(itemsRes.error && isMissingTableError(itemsRes.error));
+    const needsMigration = Boolean(
+      itemsRes.error && isMissingTableError(itemsRes.error, 'layanan_rohaniwan')
+    );
     if (itemsRes.error && !needsMigration) {
       throw itemsRes.error;
     }
+
+    const missingRefPejabat = Boolean(
+      refPejabatRes.error && isMissingTableError(refPejabatRes.error, 'rohaniwan_pejabat')
+    );
+    const missingDaftarPetugas = Boolean(
+      daftarPetugasRes.error &&
+        isMissingTableError(daftarPetugasRes.error, 'rohaniwan_daftar_petugas')
+    );
+    const needsMasterMigration = missingRefPejabat || missingDaftarPetugas;
 
     const pegawaiOptions: PegawaiPickerItem[] = (pegawaiRes.data || []).map((p: any) => ({
       id: String(p.id),
@@ -201,7 +269,25 @@ export async function getRohaniwanPageData(): Promise<{
       jabatan: String(p.jabatan || '').trim(),
     }));
 
-    const kasiBimas = findKasiBimas(pejabatRes.data || []);
+    const pejabatList: RohaniwanPejabatItem[] = missingRefPejabat
+      ? []
+      : (refPejabatRes.data || []).map(normalizePejabatRow);
+    const daftarPetugasList: RohaniwanDaftarPetugasItem[] = missingDaftarPetugas
+      ? []
+      : (daftarPetugasRes.data || []).map(normalizeDaftarPetugasRow);
+
+    const defaultKasiRef = pejabatList.find(
+      (p) => p.kategori === 'KEPALA_SEKSI' && p.is_active && p.is_default
+    ) || pejabatList.find((p) => p.kategori === 'KEPALA_SEKSI' && p.is_active);
+
+    const kasiBimas: PejabatSigner = defaultKasiRef
+      ? {
+          nama: defaultKasiRef.nama_lengkap,
+          nip: defaultKasiRef.nip,
+          jabatan: defaultKasiRef.jabatan || 'Kepala Seksi Bimas Islam',
+        }
+      : findKasiBimas(pejabatRes.data || []);
+
     const profilKantor = buildProfilKantorKop(
       profilRes.data || [],
       logoRes.data?.value_text || ''
@@ -211,6 +297,8 @@ export async function getRohaniwanPageData(): Promise<{
       data: {
         items: needsMigration ? [] : (itemsRes.data || []).map(normalizeRow),
         pegawaiOptions,
+        daftarPetugasList,
+        pejabatList,
         kasiBimas,
         profilKantor,
         currentUser: {
@@ -218,6 +306,7 @@ export async function getRohaniwanPageData(): Promise<{
           nip: String(userProfRes.data?.nip || '').trim(),
         },
         needsMigration,
+        needsMasterMigration,
       },
       error: needsMigration
         ? 'Tabel database layanan_rohaniwan belum tersedia. Jalankan skrip SQL di docs/sql/layanan_rohaniwan.sql pada Supabase SQL Editor.'
@@ -251,8 +340,10 @@ export interface SaveRohaniwanInput {
   catatan?: string | null;
   pj_nama?: string | null;
   pj_nip?: string | null;
+  pj_jabatan?: string | null;
   kasi_nama?: string | null;
   kasi_nip?: string | null;
+  kasi_jabatan?: string | null;
 }
 
 export async function saveRohaniwanItem(input: SaveRohaniwanInput): Promise<{
@@ -311,8 +402,10 @@ export async function saveRohaniwanItem(input: SaveRohaniwanInput): Promise<{
     catatan: input.catatan?.trim() || null,
     pj_nama: input.pj_nama?.trim() || null,
     pj_nip: input.pj_nip?.trim() || null,
+    pj_jabatan: input.pj_jabatan?.trim() || null,
     kasi_nama: input.kasi_nama?.trim() || null,
     kasi_nip: input.kasi_nip?.trim() || null,
+    kasi_jabatan: input.kasi_jabatan?.trim() || null,
     updated_at: new Date().toISOString(),
   };
 
@@ -396,5 +489,207 @@ export async function deleteRohaniwanItem(id: string): Promise<{
     return { success: true, error: null };
   } catch (err: any) {
     return { success: false, error: err?.message || 'Gagal menghapus data.' };
+  }
+}
+
+// ======================================================
+// Master Pejabat (Kepala Seksi) & Ketua Tim / PJ
+// ======================================================
+
+export interface SaveRohaniwanPejabatInput {
+  id?: string;
+  kategori: KategoriPejabatRohaniwan;
+  pegawai_id?: string | null;
+  nama_lengkap: string;
+  nip?: string | null;
+  jabatan: string;
+  is_default?: boolean;
+  is_active?: boolean;
+}
+
+export async function saveRohaniwanPejabat(input: SaveRohaniwanPejabatInput): Promise<{
+  success: boolean;
+  data: RohaniwanPejabatItem | null;
+  error: string | null;
+}> {
+  const auth = await requireServerAdminBimas();
+  if ('error' in auth) return { success: false, data: null, error: auth.error };
+
+  if (!input.nama_lengkap?.trim()) {
+    return { success: false, data: null, error: 'Nama lengkap pejabat wajib diisi.' };
+  }
+  if (!input.jabatan?.trim()) {
+    return { success: false, data: null, error: 'Jabatan wajib diisi.' };
+  }
+
+  try {
+    const isDefault = Boolean(input.is_default);
+    if (isDefault) {
+      await supabaseAdmin
+        .from('rohaniwan_pejabat')
+        .update({ is_default: false })
+        .eq('kategori', input.kategori);
+    }
+
+    const payload = {
+      kategori: input.kategori,
+      pegawai_id: input.pegawai_id || null,
+      nama_lengkap: input.nama_lengkap.trim(),
+      nip: input.nip?.trim() || null,
+      jabatan: input.jabatan.trim(),
+      is_default: isDefault,
+      is_active: input.is_active !== false,
+      updated_at: new Date().toISOString(),
+    };
+
+    const res =
+      input.id && input.id.trim()
+        ? await supabaseAdmin
+            .from('rohaniwan_pejabat')
+            .update(payload)
+            .eq('id', input.id)
+            .select('*')
+            .single()
+        : await supabaseAdmin
+            .from('rohaniwan_pejabat')
+            .insert({ ...payload, created_at: new Date().toISOString() })
+            .select('*')
+            .single();
+
+    if (res.error) {
+      if (isMissingTableError(res.error, 'rohaniwan_pejabat')) {
+        return {
+          success: false,
+          data: null,
+          error:
+            'Tabel rohaniwan_pejabat belum dibuat. Jalankan docs/sql/layanan_rohaniwan_master.sql di Supabase SQL Editor.',
+        };
+      }
+      return { success: false, data: null, error: res.error.message };
+    }
+
+    revalidatePath('/admin/kebimasislaman/rohaniwan');
+    return { success: true, data: normalizePejabatRow(res.data), error: null };
+  } catch (err: any) {
+    return { success: false, data: null, error: err?.message || 'Gagal menyimpan pejabat.' };
+  }
+}
+
+export async function deleteRohaniwanPejabat(id: string): Promise<{
+  success: boolean;
+  error: string | null;
+}> {
+  const auth = await requireServerAdminBimas();
+  if ('error' in auth) return { success: false, error: auth.error };
+
+  try {
+    const { error } = await supabaseAdmin.from('rohaniwan_pejabat').delete().eq('id', id);
+    if (error) return { success: false, error: error.message };
+    revalidatePath('/admin/kebimasislaman/rohaniwan');
+    return { success: true, error: null };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Gagal menghapus pejabat.' };
+  }
+}
+
+// ======================================================
+// Master Daftar Pegawai Rohaniwan & Pembaca Doa
+// ======================================================
+
+export interface SaveDaftarPetugasInput {
+  id?: string;
+  pegawai_id: string;
+  nama_lengkap: string;
+  nip?: string | null;
+  pangkat_gol?: string | null;
+  jabatan?: string | null;
+  peran_default: PeranPetugas;
+  is_active?: boolean;
+}
+
+export async function saveDaftarPetugas(input: SaveDaftarPetugasInput): Promise<{
+  success: boolean;
+  data: RohaniwanDaftarPetugasItem | null;
+  error: string | null;
+}> {
+  const auth = await requireServerAdminBimas();
+  if ('error' in auth) return { success: false, data: null, error: auth.error };
+
+  if (!input.pegawai_id?.trim()) {
+    return { success: false, data: null, error: 'Pilih pegawai terlebih dahulu.' };
+  }
+  if (!input.nama_lengkap?.trim()) {
+    return { success: false, data: null, error: 'Nama pegawai wajib diisi.' };
+  }
+
+  try {
+    const payload = {
+      pegawai_id: input.pegawai_id.trim(),
+      nama_lengkap: input.nama_lengkap.trim(),
+      nip: input.nip?.trim() || null,
+      pangkat_gol: input.pangkat_gol?.trim() || null,
+      jabatan: input.jabatan?.trim() || null,
+      peran_default: input.peran_default || 'Rohaniwan & Pembaca Doa',
+      is_active: input.is_active !== false,
+      updated_at: new Date().toISOString(),
+    };
+
+    const res =
+      input.id && input.id.trim()
+        ? await supabaseAdmin
+            .from('rohaniwan_daftar_petugas')
+            .update(payload)
+            .eq('id', input.id)
+            .select('*')
+            .single()
+        : await supabaseAdmin
+            .from('rohaniwan_daftar_petugas')
+            .upsert(
+              { ...payload, created_at: new Date().toISOString() },
+              { onConflict: 'pegawai_id' }
+            )
+            .select('*')
+            .single();
+
+    if (res.error) {
+      if (isMissingTableError(res.error, 'rohaniwan_daftar_petugas')) {
+        return {
+          success: false,
+          data: null,
+          error:
+            'Tabel rohaniwan_daftar_petugas belum dibuat. Jalankan docs/sql/layanan_rohaniwan_master.sql di Supabase SQL Editor.',
+        };
+      }
+      return { success: false, data: null, error: res.error.message };
+    }
+
+    revalidatePath('/admin/kebimasislaman/rohaniwan');
+    return { success: true, data: normalizeDaftarPetugasRow(res.data), error: null };
+  } catch (err: any) {
+    return {
+      success: false,
+      data: null,
+      error: err?.message || 'Gagal menyimpan daftar rohaniwan.',
+    };
+  }
+}
+
+export async function deleteDaftarPetugas(id: string): Promise<{
+  success: boolean;
+  error: string | null;
+}> {
+  const auth = await requireServerAdminBimas();
+  if ('error' in auth) return { success: false, error: auth.error };
+
+  try {
+    const { error } = await supabaseAdmin
+      .from('rohaniwan_daftar_petugas')
+      .delete()
+      .eq('id', id);
+    if (error) return { success: false, error: error.message };
+    revalidatePath('/admin/kebimasislaman/rohaniwan');
+    return { success: true, error: null };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Gagal menghapus dari daftar rohaniwan.' };
   }
 }

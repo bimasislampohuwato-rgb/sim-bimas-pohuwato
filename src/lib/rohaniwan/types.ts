@@ -50,11 +50,37 @@ export interface LayananRohaniwanItem {
   catatan: string | null;
   pj_nama: string | null;
   pj_nip: string | null;
+  pj_jabatan?: string | null;
   kasi_nama: string | null;
   kasi_nip: string | null;
+  kasi_jabatan?: string | null;
   created_by?: string | null;
   created_at?: string;
   updated_at?: string;
+}
+
+export type KategoriPejabatRohaniwan = 'KEPALA_SEKSI' | 'PENANGGUNG_JAWAB';
+
+export interface RohaniwanPejabatItem {
+  id: string;
+  kategori: KategoriPejabatRohaniwan;
+  pegawai_id: string | null;
+  nama_lengkap: string;
+  nip: string;
+  jabatan: string;
+  is_default: boolean;
+  is_active: boolean;
+}
+
+export interface RohaniwanDaftarPetugasItem {
+  id: string;
+  pegawai_id: string;
+  nama_lengkap: string;
+  nip: string;
+  pangkat_gol: string;
+  jabatan: string;
+  peran_default: PeranPetugas;
+  is_active: boolean;
 }
 
 export interface PegawaiPickerItem {
@@ -84,6 +110,8 @@ export interface ProfilKantorKop {
 export interface RohaniwanPageData {
   items: LayananRohaniwanItem[];
   pegawaiOptions: PegawaiPickerItem[];
+  daftarPetugasList: RohaniwanDaftarPetugasItem[];
+  pejabatList: RohaniwanPejabatItem[];
   kasiBimas: PejabatSigner;
   profilKantor: ProfilKantorKop;
   currentUser: {
@@ -91,6 +119,7 @@ export interface RohaniwanPageData {
     nip: string;
   };
   needsMigration?: boolean;
+  needsMasterMigration?: boolean;
 }
 
 export const JENIS_LAYANAN_OPTIONS: Array<{

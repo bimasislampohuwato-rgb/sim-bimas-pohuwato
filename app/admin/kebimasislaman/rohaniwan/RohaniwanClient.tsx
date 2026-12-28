@@ -20,11 +20,15 @@ import {
   CheckCircle2,
   AlertCircle,
   ExternalLink,
+  Users,
+  UserCog,
 } from 'lucide-react';
 import Sidebar from '@/components/Sidebar';
 import HeaderBar from '@/components/HeaderBar';
 import RohaniwanFormModal from './RohaniwanFormModal';
 import LaporanRohaniwanModal from './LaporanRohaniwanModal';
+import DaftarRohaniwanTab from './DaftarRohaniwanTab';
+import PejabatManagerTab from './PejabatManagerTab';
 import { deleteRohaniwanItem } from '@/app/admin/kebimasislaman/_actions/rohaniwan';
 import {
   JENIS_LAYANAN_OPTIONS,
@@ -34,7 +38,9 @@ import {
   getJenisLayananLabel,
   getStatusBadgeClass,
   type LayananRohaniwanItem,
+  type RohaniwanDaftarPetugasItem,
   type RohaniwanPageData,
+  type RohaniwanPejabatItem,
 } from '@/lib/rohaniwan/types';
 
 interface RohaniwanClientProps {
@@ -43,7 +49,14 @@ interface RohaniwanClientProps {
 }
 
 export default function RohaniwanClient({ initialData, initialError }: RohaniwanClientProps) {
+  const [activeTab, setActiveTab] = useState<'permohonan' | 'daftar_petugas' | 'pejabat'>('permohonan');
   const [items, setItems] = useState<LayananRohaniwanItem[]>(initialData?.items || []);
+  const [daftarPetugasList, setDaftarPetugasList] = useState<RohaniwanDaftarPetugasItem[]>(
+    initialData?.daftarPetugasList || []
+  );
+  const [pejabatList, setPejabatList] = useState<RohaniwanPejabatItem[]>(
+    initialData?.pejabatList || []
+  );
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [jenisFilter, setJenisFilter] = useState('ALL');
@@ -227,21 +240,117 @@ export default function RohaniwanClient({ initialData, initialError }: Rohaniwan
           ) : (
             <>
               {/* Migration Banner */}
-              {initialData?.needsMigration && (
+              {(initialData?.needsMigration || initialData?.needsMasterMigration) && (
                 <div className="p-4 rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 flex items-start gap-3">
                   <Database className="w-5 h-5 shrink-0 mt-0.5 text-amber-600" />
                   <div className="text-xs leading-relaxed">
-                    <p className="font-bold">Tabel database belum dibuat</p>
+                    <p className="font-bold">Tabel database belum lengkap</p>
                     <p className="mt-0.5">
-                      Jalankan skrip SQL di{' '}
-                      <code className="px-1.5 py-0.5 rounded bg-amber-100 font-mono text-[11px]">
-                        docs/sql/layanan_rohaniwan.sql
-                      </code>{' '}
+                      {initialData?.needsMigration && (
+                        <>
+                          Jalankan{' '}
+                          <code className="px-1.5 py-0.5 rounded bg-amber-100 font-mono text-[11px]">
+                            docs/sql/layanan_rohaniwan.sql
+                          </code>{' '}
+                        </>
+                      )}
+                      {initialData?.needsMasterMigration && (
+                        <>
+                          Jalankan{' '}
+                          <code className="px-1.5 py-0.5 rounded bg-amber-100 font-mono text-[11px]">
+                            docs/sql/layanan_rohaniwan_master.sql
+                          </code>{' '}
+                        </>
+                      )}
                       melalui Supabase SQL Editor, lalu muat ulang halaman ini.
                     </p>
                   </div>
                 </div>
               )}
+
+              {/* Navigation Tabs */}
+              <div className="flex flex-wrap gap-2 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-xs">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('permohonan')}
+                  className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition ${
+                    activeTab === 'permohonan'
+                      ? 'bg-emerald-600 text-white shadow-sm'
+                      : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  <FileText className="w-4 h-4" />
+                  Permohonan & Pelaksanaan
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] ${
+                      activeTab === 'permohonan'
+                        ? 'bg-white/20 text-white'
+                        : 'bg-slate-200 text-slate-700'
+                    }`}
+                  >
+                    {items.length}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('daftar_petugas')}
+                  className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition ${
+                    activeTab === 'daftar_petugas'
+                      ? 'bg-emerald-600 text-white shadow-sm'
+                      : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  <Users className="w-4 h-4" />
+                  Daftar Rohaniwan & Doa
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] ${
+                      activeTab === 'daftar_petugas'
+                        ? 'bg-white/20 text-white'
+                        : 'bg-slate-200 text-slate-700'
+                    }`}
+                  >
+                    {daftarPetugasList.length}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('pejabat')}
+                  className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition ${
+                    activeTab === 'pejabat'
+                      ? 'bg-emerald-600 text-white shadow-sm'
+                      : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  <UserCog className="w-4 h-4" />
+                  Pejabat & Penanggung Jawab
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] ${
+                      activeTab === 'pejabat'
+                        ? 'bg-white/20 text-white'
+                        : 'bg-slate-200 text-slate-700'
+                    }`}
+                  >
+                    {pejabatList.length}
+                  </span>
+                </button>
+              </div>
+
+              {activeTab === 'daftar_petugas' && initialData ? (
+                <DaftarRohaniwanTab
+                  daftarPetugasList={daftarPetugasList}
+                  pegawaiOptions={initialData.pegawaiOptions}
+                  onChange={setDaftarPetugasList}
+                  onToast={triggerToast}
+                />
+              ) : activeTab === 'pejabat' && initialData ? (
+                <PejabatManagerTab
+                  pejabatList={pejabatList}
+                  pegawaiOptions={initialData.pegawaiOptions}
+                  onChange={setPejabatList}
+                  onToast={triggerToast}
+                />
+              ) : (
+                <>
 
               {/* Stats Cards */}
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -511,6 +620,8 @@ export default function RohaniwanClient({ initialData, initialError }: Rohaniwan
                   </div>
                 )}
               </div>
+                </>
+              )}
             </>
           )}
         </main>
@@ -522,7 +633,8 @@ export default function RohaniwanClient({ initialData, initialError }: Rohaniwan
           open={formOpen}
           initialTab={formInitialTab}
           editItem={editingItem}
-          pegawaiOptions={initialData.pegawaiOptions}
+          daftarPetugasList={daftarPetugasList}
+          pejabatList={pejabatList}
           kasiBimas={initialData.kasiBimas}
           currentUser={initialData.currentUser}
           onClose={() => setFormOpen(false)}
@@ -535,6 +647,7 @@ export default function RohaniwanClient({ initialData, initialError }: Rohaniwan
         <LaporanRohaniwanModal
           item={reportItem}
           profilKantor={initialData.profilKantor}
+          pejabatList={pejabatList}
           kasiBimas={initialData.kasiBimas}
           currentUser={initialData.currentUser}
           onClose={() => setReportItem(null)}

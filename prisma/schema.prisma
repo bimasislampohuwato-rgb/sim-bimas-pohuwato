@@ -781,8 +781,10 @@ model layanan_rohaniwan {
   catatan                    String?
   pj_nama                    String?
   pj_nip                     String?
+  pj_jabatan                 String?
   kasi_nama                  String?
   kasi_nip                   String?
+  kasi_jabatan               String?
   created_by                 String?   @db.Uuid
   created_at                 DateTime  @default(now()) @db.Timestamptz(6)
   updated_at                 DateTime  @default(now()) @db.Timestamptz(6)
@@ -790,6 +792,38 @@ model layanan_rohaniwan {
   @@index([tanggal_kegiatan(sort: Desc)], map: "idx_layanan_rohaniwan_tanggal_kegiatan")
   @@index([status], map: "idx_layanan_rohaniwan_status")
   @@index([created_at(sort: Desc)], map: "idx_layanan_rohaniwan_created_at")
+  @@schema("public")
+}
+
+model rohaniwan_pejabat {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  kategori     String
+  pegawai_id   String?  @db.Uuid
+  nama_lengkap String
+  nip          String?
+  jabatan      String
+  is_default   Boolean  @default(false)
+  is_active    Boolean  @default(true)
+  created_at   DateTime @default(now()) @db.Timestamptz(6)
+  updated_at   DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([kategori, is_default(sort: Desc), nama_lengkap], map: "idx_rohaniwan_pejabat_kategori")
+  @@schema("public")
+}
+
+model rohaniwan_daftar_petugas {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  pegawai_id    String   @unique @db.Uuid
+  nama_lengkap  String
+  nip           String?
+  pangkat_gol   String?
+  jabatan       String?
+  peran_default String   @default("Rohaniwan & Pembaca Doa")
+  is_active     Boolean  @default(true)
+  created_at    DateTime @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([nama_lengkap], map: "idx_rohaniwan_daftar_petugas_nama")
   @@schema("public")
 }
 
