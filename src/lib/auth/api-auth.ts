@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { isAdminProfile, isSuperAdminProfile } from '@/lib/auth/roles';
+import { isAdminProfile, isAdminBimasProfile, isSuperAdminProfile } from '@/lib/auth/roles';
 
 export interface ApiUser {
   id: string;
@@ -9,6 +9,7 @@ export interface ApiUser {
   jabatanAdmin: string | null;
   kuaWilayah: string | null;
   isAdmin: boolean;
+  isAdminBimas: boolean;
   isSuperAdmin: boolean;
 }
 
@@ -30,6 +31,7 @@ export async function getApiUser(): Promise<ApiUser | null> {
     .single();
 
   const isAdmin = isAdminProfile(profile);
+  const isAdminBimas = isAdminBimasProfile(profile);
   const isSuperAdmin = isSuperAdminProfile(profile);
 
   return {
@@ -39,6 +41,7 @@ export async function getApiUser(): Promise<ApiUser | null> {
     jabatanAdmin: profile?.jabatan_admin ?? null,
     kuaWilayah: profile?.kua_wilayah ?? null,
     isAdmin,
+    isAdminBimas,
     isSuperAdmin,
   };
 }
@@ -77,6 +80,28 @@ export async function requireServerAdmin(): Promise<{ user: ApiUser } | { error:
   }
   if (!user.isAdmin) {
     return { error: 'Forbidden: membutuhkan hak akses admin.' };
+  }
+  return { user };
+}
+
+export async function requireApiAdminBimas(): Promise<{ user: ApiUser } | { response: NextResponse }> {
+  const user = await getApiUser();
+  if (!user) {
+    return { response: authError('Unauthorized: silakan login terlebih dahulu.', 401) };
+  }
+  if (!user.isAdminBimas) {
+    return { response: authError('Forbidden: khusus Admin Bimas Islam / Super Admin.', 403) };
+  }
+  return { user };
+}
+
+export async function requireServerAdminBimas(): Promise<{ user: ApiUser } | { error: string }> {
+  const user = await getApiUser();
+  if (!user) {
+    return { error: 'Unauthorized: silakan login terlebih dahulu.' };
+  }
+  if (!user.isAdminBimas) {
+    return { error: 'Forbidden: menu ini khusus Admin Bimas Islam / Super Admin.' };
   }
   return { user };
 }

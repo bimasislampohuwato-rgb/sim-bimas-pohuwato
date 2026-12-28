@@ -30,9 +30,12 @@ export function KebimasislamanMenu({
   toggleMenu,
   handleSelectNestedMenu,
 }: KebimasislamanMenuProps) {
-  const hasAccess = isSuperAdmin(activeMode) || isAdminBimas(activeMode) || isAdminKua(activeMode);
+  const canManageMasjid = isSuperAdmin(activeMode) || isAdminBimas(activeMode) || isAdminKua(activeMode);
+  const canManageRohaniwan = isSuperAdmin(activeMode) || isAdminBimas(activeMode);
+  const isRohaniwanRoute = pathname.startsWith('/admin/kebimasislaman/rohaniwan');
+  const isMasjidRoute = pathname.startsWith('/admin/kebimasislaman') && !isRohaniwanRoute;
 
-  if (!hasAccess) return null;
+  if (!canManageMasjid) return null;
 
   return (
     <CollapsibleMenu
@@ -46,7 +49,7 @@ export function KebimasislamanMenu({
         type="button"
         onClick={() => toggleMenu('masjidNested')}
         className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition ${
-          pathname.startsWith('/admin/kebimasislaman')
+          isMasjidRoute
             ? 'bg-emerald-900/70 text-white'
             : 'text-emerald-200/90 hover:bg-emerald-800/40 hover:text-white'
         }`}
@@ -60,8 +63,7 @@ export function KebimasislamanMenu({
       {openMenus.masjidNested && (
         <div className="ml-3 pl-3 border-l border-emerald-700/60 space-y-1">
           {MASJID_NESTED_MENUS.map((sub) => {
-            const isActive =
-              pathname.startsWith('/admin/kebimasislaman') && activeSubMenu === sub.key;
+            const isActive = isMasjidRoute && activeSubMenu === sub.key;
             return (
               <Link
                 key={sub.key}
@@ -78,6 +80,20 @@ export function KebimasislamanMenu({
             );
           })}
         </div>
+      )}
+
+      {canManageRohaniwan && (
+        <Link
+          href="/admin/kebimasislaman/rohaniwan"
+          onClick={() => onItemClick?.()}
+          className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition ${
+            isRohaniwanRoute
+              ? 'bg-emerald-600 text-white font-bold shadow-sm'
+              : 'text-emerald-200/90 hover:bg-emerald-800/40 hover:text-white'
+          }`}
+        >
+          <span>• Layanan Rohaniwan & Pembaca Doa</span>
+        </Link>
       )}
     </CollapsibleMenu>
   );

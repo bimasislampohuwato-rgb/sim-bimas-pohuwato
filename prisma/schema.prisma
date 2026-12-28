@@ -761,6 +761,38 @@ model kebimasislaman_data {
   @@schema("public")
 }
 
+model layanan_rohaniwan {
+  id                         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  jenis_layanan              String    @default("ROHANIWAN_DAN_PEMBACA_DOA")
+  instansi_pemohon           String
+  nomor_surat_permohonan     String
+  tanggal_surat_permohonan   DateTime  @db.Date
+  nama_kegiatan              String
+  tanggal_kegiatan           DateTime  @db.Date
+  waktu_kegiatan             String
+  tempat_kegiatan            String
+  file_surat_permohonan_url  String?
+  file_surat_permohonan_name String?
+  petugas_list               Json      @default("[]")
+  file_surat_tugas_url       String?
+  file_surat_tugas_name      String?
+  foto_kegiatan_urls         Json      @default("[]")
+  status                     String    @default("Menunggu")
+  catatan                    String?
+  pj_nama                    String?
+  pj_nip                     String?
+  kasi_nama                  String?
+  kasi_nip                   String?
+  created_by                 String?   @db.Uuid
+  created_at                 DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at                 DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([tanggal_kegiatan(sort: Desc)], map: "idx_layanan_rohaniwan_tanggal_kegiatan")
+  @@index([status], map: "idx_layanan_rohaniwan_status")
+  @@index([created_at(sort: Desc)], map: "idx_layanan_rohaniwan_created_at")
+  @@schema("public")
+}
+
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model majelis_taklim {
   id                    String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
