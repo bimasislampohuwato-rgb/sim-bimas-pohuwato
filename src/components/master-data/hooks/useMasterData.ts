@@ -930,6 +930,15 @@ export function useMasterData({
         countText: logoUrl ? 'Terpasang' : 'Default',
         superOnly: true,
       },
+      {
+        key: 'daftar_pejabat',
+        step: '07',
+        label: 'Daftar Para Pejabat',
+        desc: 'Kepala Kantor, Kasubbag & Para Kasi (TTD)',
+        icon: '🖋️',
+        countText: 'TTD',
+        superOnly: false,
+      },
     ],
     [
       isSuperAdmin,

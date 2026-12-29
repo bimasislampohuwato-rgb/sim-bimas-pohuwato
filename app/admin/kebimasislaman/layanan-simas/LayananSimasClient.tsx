@@ -25,11 +25,11 @@ import PrintSuratSimasModal from './PrintSuratSimasModal';
 import { deleteLayananSimasItem } from '@/app/admin/kebimasislaman/_actions/layanan-simas';
 import { formatTanggalIndo } from '@/lib/rohaniwan/types';
 import {
-  JENIS_SURAT_OPTIONS,
   STATUS_SURAT_OPTIONS,
   getJenisSuratBadgeClass,
   getJenisSuratLabel,
   getStatusSuratBadgeClass,
+  type JenisSuratSimas,
   type LayananSimasPageData,
   type LayananSuratSimasItem,
 } from '@/lib/layanan-simas/types';
@@ -43,9 +43,9 @@ export default function LayananSimasClient({
   initialData,
   initialError,
 }: LayananSimasClientProps) {
+  const [activeTab, setActiveTab] = useState<JenisSuratSimas>('SURAT_KETERANGAN');
   const [items, setItems] = useState<LayananSuratSimasItem[]>(initialData?.items || []);
   const [searchQuery, setSearchQuery] = useState('');
-  const [jenisFilter, setJenisFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
 
   const [formOpen, setFormOpen] = useState(false);
@@ -70,24 +70,35 @@ export default function LayananSimasClient({
     }, 4500);
   }, []);
 
+  const tabItems = useMemo(
+    () => items.filter((item) => item.jenis_surat === activeTab),
+    [items, activeTab]
+  );
+
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return items.filter((item) => {
-      if (jenisFilter !== 'ALL' && item.jenis_surat !== jenisFilter) return false;
+    return tabItems.filter((item) => {
       if (statusFilter !== 'ALL' && item.status !== statusFilter) return false;
       if (!q) return true;
       const hay = `${item.nama_masjid} ${item.id_masjid_simas || ''} ${item.nomor_surat_keluar || ''} ${item.kecamatan || ''} ${item.pejabat_nama || ''}`.toLowerCase();
       return hay.includes(q);
     });
-  }, [items, searchQuery, jenisFilter, statusFilter]);
+  }, [tabItems, searchQuery, statusFilter]);
+
+  const countsByTab = useMemo(() => {
+    return {
+      skt: items.filter((i) => i.jenis_surat === 'SURAT_KETERANGAN').length,
+      rek: items.filter((i) => i.jenis_surat === 'REKOMENDASI').length,
+    };
+  }, [items]);
 
   const stats = useMemo(() => {
-    const total = items.length;
-    const skt = items.filter((i) => i.jenis_surat === 'SURAT_KETERANGAN').length;
-    const rek = items.filter((i) => i.jenis_surat === 'REKOMENDASI').length;
-    const selesai = items.filter((i) => i.status === 'Selesai').length;
-    return { total, skt, rek, selesai };
-  }, [items]);
+    const total = tabItems.length;
+    const draft = tabItems.filter((i) => i.status === 'Draft').length;
+    const menungguTtd = tabItems.filter((i) => i.status === 'Menunggu TTD').length;
+    const selesai = tabItems.filter((i) => i.status === 'Selesai').length;
+    return { total, draft, menungguTtd, selesai };
+  }, [tabItems]);
 
   const handleSaved = (saved: LayananSuratSimasItem, isEdit: boolean) => {
     setItems((prev) =>
@@ -142,10 +153,11 @@ export default function LayananSimasClient({
 
     const ws = XLSX.utils.json_to_sheet(rows);
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Surat SIMAS');
+    const tabLabel = activeTab === 'REKOMENDASI' ? 'Rekomendasi' : 'Surat_Keterangan';
+    XLSX.utils.book_append_sheet(wb, ws, tabLabel);
     XLSX.writeFile(
       wb,
-      `Rekap_Surat_Keterangan_Rekomendasi_SIMAS_${new Date().toISOString().slice(0, 10)}.xlsx`
+      `Rekap_${tabLabel}_SIMAS_${new Date().toISOString().slice(0, 10)}.xlsx`
     );
     triggerToast('success', 'Export Berhasil', `${rows.length} data diekspor ke Excel.`);
   };
@@ -195,7 +207,7 @@ export default function LayananSimasClient({
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-emerald-950 text-xs font-extrabold shadow-md transition"
                 >
                   <Plus className="w-4 h-4" />
-                  Tambah Surat
+                  {activeTab === 'REKOMENDASI' ? 'Tambah Rekomendasi' : 'Tambah Surat Keterangan'}
                 </button>
               </div>
             )}
@@ -229,25 +241,78 @@ export default function LayananSimasClient({
                 </div>
               )}
 
+              {/* Tabs: Surat Keterangan | Rekomendasi */}
+              <div className="flex flex-wrap gap-2 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('SURAT_KETERANGAN');
+                    setStatusFilter('ALL');
+                  }}
+                  className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition ${
+                    activeTab === 'SURAT_KETERANGAN'
+                      ? 'bg-emerald-600 text-white shadow-sm'
+                      : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  <FileText className="w-4 h-4" />
+                  Surat Keterangan
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] ${
+                      activeTab === 'SURAT_KETERANGAN'
+                        ? 'bg-white/20 text-white'
+                        : 'bg-slate-200 text-slate-700'
+                    }`}
+                  >
+                    {countsByTab.skt}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('REKOMENDASI');
+                    setStatusFilter('ALL');
+                  }}
+                  className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition ${
+                    activeTab === 'REKOMENDASI'
+                      ? 'bg-emerald-600 text-white shadow-sm'
+                      : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  <FileCheck2 className="w-4 h-4" />
+                  Rekomendasi
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] ${
+                      activeTab === 'REKOMENDASI'
+                        ? 'bg-white/20 text-white'
+                        : 'bg-slate-200 text-slate-700'
+                    }`}
+                  >
+                    {countsByTab.rek}
+                  </span>
+                </button>
+              </div>
+
               {/* Stats */}
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                 <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
                   <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">
-                    Total Surat
+                    Total {activeTab === 'REKOMENDASI' ? 'Rekomendasi' : 'Surat Keterangan'}
                   </p>
                   <p className="text-2xl font-extrabold text-slate-800 mt-1">{stats.total}</p>
                 </div>
-                <div className="bg-white rounded-2xl border border-teal-200 p-4 shadow-xs">
-                  <p className="text-[11px] font-bold text-teal-700 uppercase tracking-wide">
-                    Surat Keterangan
+                <div className="bg-white rounded-2xl border border-amber-200 p-4 shadow-xs">
+                  <p className="text-[11px] font-bold text-amber-700 uppercase tracking-wide">
+                    Draft
                   </p>
-                  <p className="text-2xl font-extrabold text-teal-600 mt-1">{stats.skt}</p>
+                  <p className="text-2xl font-extrabold text-amber-600 mt-1">{stats.draft}</p>
                 </div>
-                <div className="bg-white rounded-2xl border border-indigo-200 p-4 shadow-xs">
-                  <p className="text-[11px] font-bold text-indigo-700 uppercase tracking-wide">
-                    Surat Rekomendasi
+                <div className="bg-white rounded-2xl border border-blue-200 p-4 shadow-xs">
+                  <p className="text-[11px] font-bold text-blue-700 uppercase tracking-wide">
+                    Menunggu TTD
                   </p>
-                  <p className="text-2xl font-extrabold text-indigo-600 mt-1">{stats.rek}</p>
+                  <p className="text-2xl font-extrabold text-blue-600 mt-1">{stats.menungguTtd}</p>
                 </div>
                 <div className="bg-white rounded-2xl border border-emerald-200 p-4 shadow-xs">
                   <p className="text-[11px] font-bold text-emerald-700 uppercase tracking-wide">
@@ -269,18 +334,6 @@ export default function LayananSimasClient({
                     className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-300 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
                   />
                 </div>
-                <select
-                  value={jenisFilter}
-                  onChange={(e) => setJenisFilter(e.target.value)}
-                  className="rounded-xl border border-slate-300 px-3 py-2.5 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                >
-                  <option value="ALL">Semua Jenis Surat</option>
-                  {JENIS_SURAT_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.shortLabel}
-                    </option>
-                  ))}
-                </select>
                 <select
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
@@ -469,6 +522,7 @@ export default function LayananSimasClient({
       {initialData && (
         <LayananSimasFormModal
           open={formOpen}
+          defaultJenisSurat={activeTab}
           editItem={editingItem}
           masjidOptions={initialData.masjidOptions}
           pejabatOptions={initialData.pejabatOptions}

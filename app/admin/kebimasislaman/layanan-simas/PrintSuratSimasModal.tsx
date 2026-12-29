@@ -4,8 +4,11 @@ import React, { useState, useEffect } from 'react';
 import { X, Printer, FileText, ClipboardList } from 'lucide-react';
 import { formatTanggalIndo } from '@/lib/rohaniwan/types';
 import {
+  DEFAULT_KOP_STYLE,
   DEFAULT_PERUNTUKAN_REKOMENDASI,
+  formatJabatanWithStatus,
   getJenisSuratLabel,
+  type KopLineStyle,
   type LayananSuratSimasItem,
   type ProfilKantorSimas,
 } from '@/lib/layanan-simas/types';
@@ -61,6 +64,14 @@ export default function PrintSuratSimasModal({
   const judulSurat = isRekomendasi ? 'SURAT REKOMENDASI' : 'SURAT KETERANGAN';
   const bodyPeruntukan = item.peruntukan_rekomendasi || DEFAULT_PERUNTUKAN_REKOMENDASI;
 
+  const kopStyle = profilKantor.kop_style || DEFAULT_KOP_STYLE;
+  const lineCss = (st: KopLineStyle) =>
+    `font-family:'${st.fontFamily}', serif;font-size:${st.fontSize}pt;color:${st.color};font-weight:${st.bold ? 700 : 400};line-height:1.25;`;
+  const effectivePejabatJabatan = formatJabatanWithStatus(
+    item.pejabat_jabatan || 'Kepala Kantor Kementerian Agama Kabupaten Pohuwato',
+    item.status_pejabat
+  );
+
   const handlePrint = () => {
     const win = window.open('', '_blank', 'width=960,height=760');
     if (!win) {
@@ -71,6 +82,10 @@ export default function PrintSuratSimasModal({
     const logoHtml = profilKantor.logo_url
       ? `<img src="${escapeHtml(profilKantor.logo_url)}" alt="Logo" class="kop-logo" />`
       : '';
+
+    const qrHtml = item.qr_simas_url
+      ? `<div class="qr-box"><img src="${escapeHtml(item.qr_simas_url)}" alt="QR SIMAS" /></div>`
+      : `<div class="qr-box"></div>`;
 
     const contentHtml =
       mode === 'surat'
@@ -84,7 +99,7 @@ export default function PrintSuratSimasModal({
   <table class="info indent">
     <tr><td class="lbl">Nama</td><td class="sep">:</td><td>${escapeHtml(item.pejabat_nama || '-')}</td></tr>
     <tr><td class="lbl">NIP</td><td class="sep">:</td><td>${escapeHtml(item.pejabat_nip || '-')}</td></tr>
-    <tr><td class="lbl">Jabatan</td><td class="sep">:</td><td>${escapeHtml(item.pejabat_jabatan || 'Kepala Kantor Kementerian Agama Kabupaten Pohuwato')}</td></tr>
+    <tr><td class="lbl">Jabatan</td><td class="sep">:</td><td>${escapeHtml(effectivePejabatJabatan)}</td></tr>
   </table>
 
   <p class="p">${isRekomendasi ? 'Dengan ini memberikan rekomendasi kepada:' : 'Dengan ini menerangkan bahwa:'}</p>
@@ -103,10 +118,11 @@ export default function PrintSuratSimasModal({
 
   <p class="p justify">Demikian ${isRekomendasi ? 'Surat Rekomendasi' : 'Surat Keterangan'} ini dibuat untuk dapat digunakan sebagaimana mestinya.</p>
 
-  <div class="ttd-right-wrap">
+  <div class="ttd-split">
+    ${qrHtml}
     <div class="ttd-right">
       <div>${escapeHtml(kotaTanggal)}</div>
-      <div>${escapeHtml(item.pejabat_jabatan || 'Kepala Kantor Kementerian Agama Kabupaten Pohuwato')}</div>
+      <div>${escapeHtml(effectivePejabatJabatan)}</div>
       <div class="ttd-space"></div>
       <div class="ttd-name">${escapeHtml(item.pejabat_nama || '..................................................')}</div>
       <div>NIP. ${escapeHtml(item.pejabat_nip || '..............................')}</div>
@@ -184,8 +200,10 @@ export default function PrintSuratSimasModal({
     table.info td { padding: 3px 6px; vertical-align: top; }
     table.info td.lbl { width: 32%; }
     table.info td.sep { width: 3%; }
-    .ttd-right-wrap { display: flex; justify-content: flex-end; margin-top: 38px; page-break-inside: avoid; }
-    .ttd-right { width: 52%; line-height: 1.4; }
+    .ttd-split { display: flex; justify-content: space-between; align-items: flex-start; margin-top: 34px; page-break-inside: avoid; }
+    .qr-box { width: 108px; flex-shrink: 0; padding-top: 8px; }
+    .qr-box img { width: 100px; height: 100px; object-fit: contain; }
+    .ttd-right { width: 54%; line-height: 1.4; }
     .ttd-wrap { display: flex; justify-content: space-between; margin-top: 34px; page-break-inside: avoid; }
     .ttd-box { width: 45%; line-height: 1.4; }
     .ttd-space { height: 68px; }
@@ -196,10 +214,10 @@ export default function PrintSuratSimasModal({
   <div class="kop">
     ${logoHtml}
     <div class="kop-text">
-      <div class="b1">${escapeHtml(profilKantor.kop_baris_1)}</div>
-      <div class="b2">${escapeHtml(profilKantor.kop_baris_2)}</div>
-      <div class="b3">${escapeHtml(profilKantor.kop_baris_3)}</div>
-      <div class="b4">${escapeHtml(profilKantor.kop_baris_4)}</div>
+      <div style="${lineCss(kopStyle.baris_1)}">${escapeHtml(profilKantor.kop_baris_1)}</div>
+      <div style="${lineCss(kopStyle.baris_2)}">${escapeHtml(profilKantor.kop_baris_2)}</div>
+      <div style="${lineCss(kopStyle.baris_3)}">${escapeHtml(profilKantor.kop_baris_3)}</div>
+      <div style="${lineCss(kopStyle.baris_4)}">${escapeHtml(profilKantor.kop_baris_4)}</div>
     </div>
   </div>
   ${contentHtml}
@@ -330,11 +348,47 @@ export default function PrintSuratSimasModal({
                   className="w-16 h-16 object-contain shrink-0"
                 />
               )}
-              <div className="flex-1 text-center leading-tight">
-                <p className="text-xs sm:text-sm font-bold">{profilKantor.kop_baris_1}</p>
-                <p className="text-sm sm:text-base font-bold">{profilKantor.kop_baris_2}</p>
-                <p className="text-xs sm:text-sm font-bold">{profilKantor.kop_baris_3}</p>
-                <p className="text-[11px] text-slate-600 mt-0.5">{profilKantor.kop_baris_4}</p>
+              <div className="flex-1 text-center leading-tight space-y-0.5">
+                <p
+                  style={{
+                    fontFamily: kopStyle.baris_1.fontFamily,
+                    fontSize: `${kopStyle.baris_1.fontSize}pt`,
+                    color: kopStyle.baris_1.color,
+                    fontWeight: kopStyle.baris_1.bold ? 700 : 400,
+                  }}
+                >
+                  {profilKantor.kop_baris_1}
+                </p>
+                <p
+                  style={{
+                    fontFamily: kopStyle.baris_2.fontFamily,
+                    fontSize: `${kopStyle.baris_2.fontSize}pt`,
+                    color: kopStyle.baris_2.color,
+                    fontWeight: kopStyle.baris_2.bold ? 700 : 400,
+                  }}
+                >
+                  {profilKantor.kop_baris_2}
+                </p>
+                <p
+                  style={{
+                    fontFamily: kopStyle.baris_3.fontFamily,
+                    fontSize: `${kopStyle.baris_3.fontSize}pt`,
+                    color: kopStyle.baris_3.color,
+                    fontWeight: kopStyle.baris_3.bold ? 700 : 400,
+                  }}
+                >
+                  {profilKantor.kop_baris_3}
+                </p>
+                <p
+                  style={{
+                    fontFamily: kopStyle.baris_4.fontFamily,
+                    fontSize: `${kopStyle.baris_4.fontSize}pt`,
+                    color: kopStyle.baris_4.color,
+                    fontWeight: kopStyle.baris_4.bold ? 700 : 400,
+                  }}
+                >
+                  {profilKantor.kop_baris_4}
+                </p>
               </div>
             </div>
 
@@ -363,10 +417,7 @@ export default function PrintSuratSimasModal({
                     <tr>
                       <td className="py-0.5">Jabatan</td>
                       <td>:</td>
-                      <td>
-                        {item.pejabat_jabatan ||
-                          'Kepala Kantor Kementerian Agama Kabupaten Pohuwato'}
-                      </td>
+                      <td>{effectivePejabatJabatan}</td>
                     </tr>
                   </tbody>
                 </table>
@@ -421,13 +472,19 @@ export default function PrintSuratSimasModal({
                   untuk dapat digunakan sebagaimana mestinya.
                 </p>
 
-                <div className="flex justify-end pt-8 text-xs">
+                <div className="flex justify-between items-start pt-8 text-xs">
+                  <div className="w-28 pt-2">
+                    {item.qr_simas_url && (
+                      <img
+                        src={item.qr_simas_url}
+                        alt="QR Code SIMAS"
+                        className="w-24 h-24 object-contain"
+                      />
+                    )}
+                  </div>
                   <div className="w-1/2">
                     <p>{kotaTanggal}</p>
-                    <p>
-                      {item.pejabat_jabatan ||
-                        'Kepala Kantor Kementerian Agama Kabupaten Pohuwato'}
-                    </p>
+                    <p>{effectivePejabatJabatan}</p>
                     <div className="h-16" />
                     <p className="font-bold underline">
                       {item.pejabat_nama || '............................................'}

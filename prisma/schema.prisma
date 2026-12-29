@@ -840,10 +840,13 @@ model layanan_surat_simas {
   file_simas_url         String?
   file_simas_name        String?
   nomor_surat_keluar     String?
+  nomor_urut_surat       String?
   tanggal_surat_keluar   DateTime? @db.Date
   pejabat_nama           String?
   pejabat_nip            String?
   pejabat_jabatan        String?
+  status_pejabat         String    @default("Definitif")
+  qr_simas_url           String?
   peruntukan_rekomendasi String?
   file_final_url         String?
   file_final_name        String?

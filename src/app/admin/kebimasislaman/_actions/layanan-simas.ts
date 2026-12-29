@@ -4,14 +4,18 @@ import { revalidatePath } from 'next/cache';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import { requireServerAdminBimas } from '@/lib/auth/api-auth';
-import type {
-  JenisSuratSimas,
-  LayananSimasPageData,
-  LayananSuratSimasItem,
-  MasjidPickerItem,
-  PejabatTtdOption,
-  ProfilKantorSimas,
-  StatusSuratSimas,
+import {
+  DEFAULT_KOP_STYLE,
+  normalizeKopStyle,
+  type JenisSuratSimas,
+  type KopStyleConfig,
+  type LayananSimasPageData,
+  type LayananSuratSimasItem,
+  type MasjidPickerItem,
+  type PejabatTtdOption,
+  type ProfilKantorSimas,
+  type StatusPejabatTtd,
+  type StatusSuratSimas,
 } from '@/lib/layanan-simas/types';
 
 function isMissingTableError(error: any, tableName = 'layanan_surat_simas'): boolean {
@@ -35,6 +39,11 @@ function normalizeRow(row: any): LayananSuratSimasItem {
       ? row.status
       : 'Draft';
 
+  const statusPejabat: StatusPejabatTtd =
+    row.status_pejabat === 'Plt.' || row.status_pejabat === 'Plh.'
+      ? row.status_pejabat
+      : 'Definitif';
+
   return {
     id: String(row.id),
     jenis_surat: jenisSurat,
@@ -48,12 +57,15 @@ function normalizeRow(row: any): LayananSuratSimasItem {
     file_simas_url: row.file_simas_url || null,
     file_simas_name: row.file_simas_name || null,
     nomor_surat_keluar: row.nomor_surat_keluar || null,
+    nomor_urut_surat: row.nomor_urut_surat || null,
     tanggal_surat_keluar: row.tanggal_surat_keluar
       ? String(row.tanggal_surat_keluar).slice(0, 10)
       : null,
     pejabat_nama: row.pejabat_nama || null,
     pejabat_nip: row.pejabat_nip || null,
     pejabat_jabatan: row.pejabat_jabatan || null,
+    status_pejabat: statusPejabat,
+    qr_simas_url: row.qr_simas_url || null,
     peruntukan_rekomendasi: row.peruntukan_rekomendasi || null,
     file_final_url: row.file_final_url || null,
     file_final_name: row.file_final_name || null,
@@ -69,7 +81,11 @@ function normalizeRow(row: any): LayananSuratSimasItem {
   };
 }
 
-function buildProfilKantorKop(pkRows: any[], logoUrl: string): ProfilKantorSimas {
+function buildProfilKantorKop(
+  pkRows: any[],
+  logoUrl: string,
+  kopStyle: KopStyleConfig
+): ProfilKantorSimas {
   const kantorUtama =
     pkRows.find((r) => r.jenis_unit === 'kantor_kemenag') ||
     pkRows.find((r) => String(r.nama_kantor || '').toLowerCase().includes('kemenag')) ||
@@ -91,6 +107,7 @@ function buildProfilKantorKop(pkRows: any[], logoUrl: string): ProfilKantorSimas
       kantorUtama?.alamat ||
       'Jl. Trans Sulawesi, Kec. Marisa, Kabupaten Pohuwato, Gorontalo',
     logo_url: logoUrl,
+    kop_style: kopStyle,
   };
 }
 
@@ -106,35 +123,48 @@ export async function getLayananSimasPageData(): Promise<{
   const supabase = await createClient();
 
   try {
-    const [itemsRes, masjidRes, pejabatUtamaRes, refPejabatRes, profilRes, logoRes, userProfRes] =
-      await Promise.all([
-        supabaseAdmin
-          .from('layanan_surat_simas')
-          .select('*')
-          .order('tanggal_surat_keluar', { ascending: false, nullsFirst: false })
-          .order('created_at', { ascending: false }),
-        supabase
-          .from('masjid_mushalla')
-          .select('id, id_masjid_simas, id_baru_simas, nama_masjid, jenis_lembaga, tipologi, kecamatan, alamat')
-          .order('nama_masjid', { ascending: true }),
-        supabase.from('pejabat_utama').select('*').order('urutan', { ascending: true }),
-        supabaseAdmin
-          .from('rohaniwan_pejabat')
-          .select('id, kategori, nama_lengkap, nip, jabatan, is_default, is_active')
-          .eq('is_active', true)
-          .order('is_default', { ascending: false }),
-        supabase.from('profil_kantor').select('*').limit(20),
-        supabase
-          .from('app_settings')
-          .select('value_text')
-          .eq('key_name', 'logo_bimas_url')
-          .maybeSingle(),
-        supabase
-          .from('profiles')
-          .select('nama_lengkap, nip')
-          .eq('id', auth.user.id)
-          .maybeSingle(),
-      ]);
+    const [
+      itemsRes,
+      masjidRes,
+      pejabatUtamaRes,
+      refPejabatRes,
+      profilRes,
+      logoRes,
+      kopStyleRes,
+      userProfRes,
+    ] = await Promise.all([
+      supabaseAdmin
+        .from('layanan_surat_simas')
+        .select('*')
+        .order('tanggal_surat_keluar', { ascending: false, nullsFirst: false })
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('masjid_mushalla')
+        .select('id, id_masjid_simas, id_baru_simas, nama_masjid, jenis_lembaga, tipologi, kecamatan, alamat')
+        .order('nama_masjid', { ascending: true }),
+      supabase.from('pejabat_utama').select('*').order('urutan', { ascending: true }),
+      supabaseAdmin
+        .from('rohaniwan_pejabat')
+        .select('id, kategori, nama_lengkap, nip, jabatan, is_default, is_active')
+        .eq('is_active', true)
+        .order('is_default', { ascending: false }),
+      supabase.from('profil_kantor').select('*').limit(20),
+      supabase
+        .from('app_settings')
+        .select('value_text')
+        .eq('key_name', 'logo_bimas_url')
+        .maybeSingle(),
+      supabase
+        .from('app_settings')
+        .select('value_text')
+        .eq('key_name', 'kop_style_kantor_kemenag_pohuwato')
+        .maybeSingle(),
+      supabase
+        .from('profiles')
+        .select('nama_lengkap, nip')
+        .eq('id', auth.user.id)
+        .maybeSingle(),
+    ]);
 
     const needsMigration = Boolean(
       itemsRes.error && isMissingTableError(itemsRes.error, 'layanan_surat_simas')
@@ -222,9 +252,19 @@ export async function getLayananSimasPageData(): Promise<{
           jabatan: String(kasiRow?.nama_jabatan || 'Kepala Seksi Bimas Islam').trim(),
         };
 
+    let kopStyle: KopStyleConfig = DEFAULT_KOP_STYLE;
+    if (kopStyleRes.data?.value_text) {
+      try {
+        kopStyle = normalizeKopStyle(JSON.parse(kopStyleRes.data.value_text));
+      } catch {
+        kopStyle = DEFAULT_KOP_STYLE;
+      }
+    }
+
     const profilKantor = buildProfilKantorKop(
       profilRes.data || [],
-      logoRes.data?.value_text || ''
+      logoRes.data?.value_text || '',
+      kopStyle
     );
 
     return {
@@ -266,10 +306,13 @@ export interface SaveLayananSimasInput {
   file_simas_url?: string | null;
   file_simas_name?: string | null;
   nomor_surat_keluar?: string | null;
+  nomor_urut_surat?: string | null;
   tanggal_surat_keluar?: string | null;
   pejabat_nama?: string | null;
   pejabat_nip?: string | null;
   pejabat_jabatan?: string | null;
+  status_pejabat?: StatusPejabatTtd;
+  qr_simas_url?: string | null;
   peruntukan_rekomendasi?: string | null;
   file_final_url?: string | null;
   file_final_name?: string | null;
@@ -305,12 +348,18 @@ export async function saveLayananSimasItem(input: SaveLayananSimasInput): Promis
     file_simas_url: input.file_simas_url || null,
     file_simas_name: input.file_simas_name || null,
     nomor_surat_keluar: input.nomor_surat_keluar?.trim() || null,
+    nomor_urut_surat: input.nomor_urut_surat?.trim() || null,
     tanggal_surat_keluar: input.tanggal_surat_keluar?.trim()
       ? input.tanggal_surat_keluar.slice(0, 10)
       : null,
     pejabat_nama: input.pejabat_nama?.trim() || null,
     pejabat_nip: input.pejabat_nip?.trim() || null,
     pejabat_jabatan: input.pejabat_jabatan?.trim() || null,
+    status_pejabat:
+      input.status_pejabat === 'Plt.' || input.status_pejabat === 'Plh.'
+        ? input.status_pejabat
+        : 'Definitif',
+    qr_simas_url: input.qr_simas_url || null,
     peruntukan_rekomendasi: input.peruntukan_rekomendasi?.trim() || null,
     file_final_url: input.file_final_url || null,
     file_final_name: input.file_final_name || null,

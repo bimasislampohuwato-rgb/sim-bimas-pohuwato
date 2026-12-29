@@ -12,6 +12,7 @@ import {
   KUAPanel,
   KecamatanPanel,
   LogoInstansiPanel,
+  PejabatPanel,
 } from './panels';
 import { AddEditModal, DeleteConfirmModal } from './modals';
 import type { ToastData, DeleteTarget, MasterSubSectionKey } from './types';
@@ -242,6 +243,12 @@ function MasterDataPageContent() {
                     handleSaveProfilKantor={handleSaveProfilKantor}
                     isSuperAdmin={isSuperAdmin}
                     userKuaScope={userKuaScope}
+                    logoUrl={logoUrl}
+                    logoPreviewUrl={logoPreviewUrl}
+                    selectedLogoFile={selectedLogoFile}
+                    handleLogoFileChange={handleLogoFileChange}
+                    handleSaveLogo={handleSaveLogo}
+                    processingLogo={processing}
                   />
                 )}
 
@@ -295,6 +302,10 @@ function MasterDataPageContent() {
                     handleSaveLogo={handleSaveLogo}
                     processing={processing}
                   />
+                )}
+
+                {activeSubNav === 'daftar_pejabat' && (
+                  <PejabatPanel pegawaiList={pegawaiList} onToast={triggerToast} />
                 )}
               </div>
             </div>

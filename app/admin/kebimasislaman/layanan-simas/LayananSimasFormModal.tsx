@@ -14,21 +14,30 @@ import {
   Building2,
   PenTool,
   FileCheck2,
+  Sparkles,
+  QrCode,
 } from 'lucide-react';
 import {
   DEFAULT_PERUNTUKAN_REKOMENDASI,
   JENIS_SURAT_OPTIONS,
   STATUS_SURAT_OPTIONS,
+  NOMOR_SURAT_KODE_BAKU,
+  extractNomorUrutFromSurat,
+  formatJabatanWithStatus,
+  formatNomorSuratSimas,
   type JenisSuratSimas,
   type LayananSuratSimasItem,
   type MasjidPickerItem,
   type PejabatTtdOption,
+  type StatusPejabatTtd,
   type StatusSuratSimas,
 } from '@/lib/layanan-simas/types';
+import { parseSimasPdfFile } from '@/lib/layanan-simas/pdf-parser';
 import { saveLayananSimasItem } from '@/app/admin/kebimasislaman/_actions/layanan-simas';
 
 interface LayananSimasFormModalProps {
   open: boolean;
+  defaultJenisSurat: JenisSuratSimas;
   editItem: LayananSuratSimasItem | null;
   masjidOptions: MasjidPickerItem[];
   pejabatOptions: PejabatTtdOption[];
@@ -60,6 +69,7 @@ async function uploadSuratFile(
 
 export default function LayananSimasFormModal({
   open,
+  defaultJenisSurat,
   editItem,
   masjidOptions,
   pejabatOptions,
@@ -72,12 +82,15 @@ export default function LayananSimasFormModal({
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [parseNotice, setParseNotice] = useState<string | null>(null);
+  const [parsingPdf, setParsingPdf] = useState(false);
   const [searchMasjid, setSearchMasjid] = useState('');
 
-  // Step 1: Jenis, File SIMAS, Data Masjid/Mushalla
-  const [jenisSurat, setJenisSurat] = useState<JenisSuratSimas>('SURAT_KETERANGAN');
+  // Step 1: Jenis, File SIMAS, Data Masjid/Mushalla + QR
+  const [jenisSurat, setJenisSurat] = useState<JenisSuratSimas>(defaultJenisSurat);
   const [fileSimasUrl, setFileSimasUrl] = useState<string | null>(null);
   const [fileSimasName, setFileSimasName] = useState<string | null>(null);
+  const [qrSimasUrl, setQrSimasUrl] = useState<string | null>(null);
   const [uploadingSimas, setUploadingSimas] = useState(false);
   const [masjidId, setMasjidId] = useState<string>('');
   const [idMasjidSimas, setIdMasjidSimas] = useState('');
@@ -87,9 +100,12 @@ export default function LayananSimasFormModal({
   const [kecamatan, setKecamatan] = useState('');
   const [alamat, setAlamat] = useState('');
 
-  // Step 2: Penomoran & Pejabat TTD
-  const [nomorSurat, setNomorSurat] = useState('');
+  // Step 2: Penomoran Otomatis & Pejabat TTD
+  const [nomorUrut, setNomorUrut] = useState('');
+  const [manualNomorMode, setManualNomorMode] = useState(false);
+  const [nomorSuratManual, setNomorSuratManual] = useState('');
   const [tanggalSurat, setTanggalSurat] = useState('');
+  const [statusPejabat, setStatusPejabat] = useState<StatusPejabatTtd>('Definitif');
   const [pejabatNama, setPejabatNama] = useState('');
   const [pejabatNip, setPejabatNip] = useState('');
   const [pejabatJabatan, setPejabatJabatan] = useState(
@@ -103,6 +119,16 @@ export default function LayananSimasFormModal({
   const [fileFinalUrl, setFileFinalUrl] = useState<string | null>(null);
   const [fileFinalName, setFileFinalName] = useState<string | null>(null);
   const [uploadingFinal, setUploadingFinal] = useState(false);
+
+  const computedNomorSurat = useMemo(() => {
+    if (manualNomorMode) return nomorSuratManual.trim();
+    return formatNomorSuratSimas(nomorUrut, tanggalSurat);
+  }, [manualNomorMode, nomorSuratManual, nomorUrut, tanggalSurat]);
+
+  const effectiveJabatan = useMemo(
+    () => formatJabatanWithStatus(pejabatJabatan, statusPejabat),
+    [pejabatJabatan, statusPejabat]
+  );
 
   const filteredMasjid = useMemo(() => {
     const q = searchMasjid.trim().toLowerCase();
@@ -120,13 +146,16 @@ export default function LayananSimasFormModal({
     if (!open) return;
     setStep(1);
     setErrorMsg(null);
+    setParseNotice(null);
     setSearchMasjid('');
+    setManualNomorMode(false);
     const today = new Date().toISOString().slice(0, 10);
 
     if (editItem) {
       setJenisSurat(editItem.jenis_surat);
       setFileSimasUrl(editItem.file_simas_url);
       setFileSimasName(editItem.file_simas_name);
+      setQrSimasUrl(editItem.qr_simas_url || null);
       setMasjidId(editItem.masjid_id || '');
       setIdMasjidSimas(editItem.id_masjid_simas || '');
       setNamaMasjid(editItem.nama_masjid);
@@ -134,14 +163,22 @@ export default function LayananSimasFormModal({
       setTipologi(editItem.tipologi || '');
       setKecamatan(editItem.kecamatan || '');
       setAlamat(editItem.alamat || '');
-      setNomorSurat(editItem.nomor_surat_keluar || '');
+
+      const extracted =
+        editItem.nomor_urut_surat || extractNomorUrutFromSurat(editItem.nomor_surat_keluar);
+      setNomorUrut(extracted);
+      setNomorSuratManual(editItem.nomor_surat_keluar || '');
+      if (editItem.nomor_surat_keluar && !extracted) {
+        setManualNomorMode(true);
+      }
+
       setTanggalSurat(editItem.tanggal_surat_keluar || today);
+      setStatusPejabat(editItem.status_pejabat || 'Definitif');
       setPejabatNama(editItem.pejabat_nama || kepalaKantor.nama || '');
       setPejabatNip(editItem.pejabat_nip || kepalaKantor.nip || '');
       setPejabatJabatan(
-        editItem.pejabat_jabatan ||
-          kepalaKantor.jabatan ||
-          'Kepala Kantor Kementerian Agama Kabupaten Pohuwato'
+        (editItem.pejabat_jabatan || kepalaKantor.jabatan || 'Kepala Kantor Kementerian Agama Kabupaten Pohuwato')
+          .replace(/^(Plt\.?|Plh\.?)\s+/i, '')
       );
       setPeruntukan(editItem.peruntukan_rekomendasi || DEFAULT_PERUNTUKAN_REKOMENDASI);
       setStatus(editItem.status);
@@ -149,9 +186,10 @@ export default function LayananSimasFormModal({
       setFileFinalUrl(editItem.file_final_url);
       setFileFinalName(editItem.file_final_name);
     } else {
-      setJenisSurat('SURAT_KETERANGAN');
+      setJenisSurat(defaultJenisSurat);
       setFileSimasUrl(null);
       setFileSimasName(null);
+      setQrSimasUrl(null);
       setMasjidId('');
       setIdMasjidSimas('');
       setNamaMasjid('');
@@ -159,8 +197,10 @@ export default function LayananSimasFormModal({
       setTipologi('');
       setKecamatan('');
       setAlamat('');
-      setNomorSurat('');
+      setNomorUrut('');
+      setNomorSuratManual('');
       setTanggalSurat(today);
+      setStatusPejabat('Definitif');
       setPejabatNama(kepalaKantor.nama || '');
       setPejabatNip(kepalaKantor.nip || '');
       setPejabatJabatan(
@@ -172,7 +212,7 @@ export default function LayananSimasFormModal({
       setFileFinalUrl(null);
       setFileFinalName(null);
     }
-  }, [open, editItem, kepalaKantor]);
+  }, [open, defaultJenisSurat, editItem, kepalaKantor]);
 
   if (!open) return null;
 
@@ -193,7 +233,49 @@ export default function LayananSimasFormModal({
     if (!file) return;
     setUploadingSimas(true);
     setErrorMsg(null);
+    setParseNotice(null);
+
     try {
+      // 1. Jika PDF, otomatis parse isi surat SIMAS & ekstrak QR code
+      if (file.type === 'application/pdf') {
+        setParsingPdf(true);
+        try {
+          const parsed = await parseSimasPdfFile(file);
+          if (parsed.nama_masjid) setNamaMasjid(parsed.nama_masjid);
+          if (parsed.id_masjid_simas) setIdMasjidSimas(parsed.id_masjid_simas);
+          if (parsed.tipologi) setTipologi(parsed.tipologi);
+          if (parsed.alamat) setAlamat(parsed.alamat);
+          if (parsed.kecamatan) setKecamatan(parsed.kecamatan);
+          setJenisLembaga(parsed.jenis_lembaga);
+          if (parsed.qr_data_url) setQrSimasUrl(parsed.qr_data_url);
+
+          const foundFields = [
+            parsed.nama_masjid && 'Nama',
+            parsed.id_masjid_simas && 'ID SIMAS',
+            parsed.tipologi && 'Tipologi',
+            parsed.alamat && 'Alamat',
+            parsed.qr_data_url && 'QR/Barcode',
+          ].filter(Boolean);
+
+          if (foundFields.length > 0) {
+            setParseNotice(
+              `Berhasil membaca otomatis dari PDF SIMAS: ${foundFields.join(', ')}.`
+            );
+          } else {
+            setParseNotice(
+              'PDF terunggah, namun teks tidak terbaca otomatis. Silakan pilih dari daftar Masjid atau ketik manual.'
+            );
+          }
+        } catch {
+          setParseNotice(
+            'PDF terunggah, namun pembacaan otomatis gagal. Silakan lengkapi data masjid secara manual.'
+          );
+        } finally {
+          setParsingPdf(false);
+        }
+      }
+
+      // 2. Upload file asli ke Supabase Storage
       const res = await uploadSuratFile(file, 'draft-simas');
       setFileSimasUrl(res.url);
       setFileSimasName(res.name);
@@ -231,7 +313,7 @@ export default function LayananSimasFormModal({
 
     if (!namaMasjid.trim()) {
       setStep(1);
-      setErrorMsg('Nama Masjid / Mushalla wajib diisi pada Langkah 1.');
+      setErrorMsg('Nama Masjid / Mushalla wajib diisi pada Tab 1.');
       return;
     }
 
@@ -248,11 +330,14 @@ export default function LayananSimasFormModal({
       alamat,
       file_simas_url: fileSimasUrl,
       file_simas_name: fileSimasName,
-      nomor_surat_keluar: nomorSurat,
+      qr_simas_url: qrSimasUrl,
+      nomor_surat_keluar: computedNomorSurat || null,
+      nomor_urut_surat: manualNomorMode ? null : nomorUrut.trim() || null,
       tanggal_surat_keluar: tanggalSurat,
       pejabat_nama: pejabatNama,
       pejabat_nip: pejabatNip,
-      pejabat_jabatan: pejabatJabatan,
+      pejabat_jabatan: effectiveJabatan || pejabatJabatan,
+      status_pejabat: statusPejabat,
       peruntukan_rekomendasi: jenisSurat === 'REKOMENDASI' ? peruntukan : null,
       file_final_url: fileFinalUrl,
       file_final_name: fileFinalName,
@@ -273,7 +358,9 @@ export default function LayananSimasFormModal({
     onSaved(res.data, Boolean(editItem));
   };
 
-  const busyUploading = uploadingSimas || uploadingFinal;
+  const busyUploading = uploadingSimas || uploadingFinal || parsingPdf;
+  const bulanPreview = tanggalSurat ? tanggalSurat.slice(5, 7) : '--';
+  const tahunPreview = tanggalSurat ? tanggalSurat.slice(0, 4) : '----';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-3 sm:p-5">
@@ -283,11 +370,11 @@ export default function LayananSimasFormModal({
           <div>
             <h2 className="text-base sm:text-lg font-bold">
               {editItem
-                ? 'Kelola Surat Keterangan / Rekomendasi'
-                : 'Tambah Surat Keterangan / Rekomendasi (SIMAS)'}
+                ? `Edit ${jenisSurat === 'REKOMENDASI' ? 'Surat Rekomendasi' : 'Surat Keterangan Terdaftar'}`
+                : `Tambah ${jenisSurat === 'REKOMENDASI' ? 'Surat Rekomendasi' : 'Surat Keterangan Terdaftar'}`}
             </h2>
             <p className="text-xs text-emerald-100/90">
-              Alur: 1. Upload file dari SIMAS → 2. Nomor Surat & Pejabat TTD → 3. Upload file fix (TTD & Cap).
+              Upload PDF SIMAS untuk isi otomatis data Masjid/Mushalla & QR Code, lalu atur Nomor Surat & Pejabat TTD.
             </p>
           </div>
           <button
@@ -355,35 +442,49 @@ export default function LayananSimasFormModal({
                   </select>
                 </div>
 
-                {/* Upload File dari SIMAS */}
-                <div className="p-4 rounded-xl border-2 border-dashed border-emerald-300 bg-emerald-50/40">
+                {/* Upload PDF SIMAS + Auto-extract */}
+                <div className="p-4 rounded-xl border-2 border-dashed border-emerald-300 bg-emerald-50/40 space-y-3">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
-                      <p className="text-xs font-bold text-emerald-900">
-                        Upload File Draft dari Aplikasi SIMAS (PDF / JPG / PNG)
+                      <p className="text-xs font-bold text-emerald-900 flex items-center gap-1.5">
+                        <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+                        Upload PDF dari Aplikasi SIMAS (Auto-Isi Data & QR Code)
                       </p>
                       <p className="text-[11px] text-emerald-700/80">
-                        Arsip file mentah yang diunduh dari SIMAS Kemenag RI (maks. 10 MB).
+                        Nama Masjid, ID SIMAS, Tipologi, Alamat, dan Barcode QR akan diekstrak otomatis dari PDF.
                       </p>
                     </div>
                     <label className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer transition shrink-0">
-                      {uploadingSimas ? (
+                      {uploadingSimas || parsingPdf ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
                       ) : (
                         <Upload className="w-4 h-4" />
                       )}
-                      {uploadingSimas ? 'Mengunggah...' : fileSimasUrl ? 'Ganti File SIMAS' : 'Upload File SIMAS'}
+                      {parsingPdf
+                        ? 'Membaca PDF...'
+                        : uploadingSimas
+                          ? 'Mengunggah...'
+                          : fileSimasUrl
+                            ? 'Ganti PDF SIMAS'
+                            : 'Upload PDF SIMAS'}
                       <input
                         type="file"
                         accept=".pdf,image/jpeg,image/png,image/webp"
                         onChange={handleUploadSimas}
-                        disabled={uploadingSimas}
+                        disabled={uploadingSimas || parsingPdf}
                         className="hidden"
                       />
                     </label>
                   </div>
+
+                  {parseNotice && (
+                    <div className="px-3 py-2 rounded-lg bg-emerald-100/80 border border-emerald-300 text-emerald-900 text-[11px] font-semibold">
+                      {parseNotice}
+                    </div>
+                  )}
+
                   {fileSimasUrl && (
-                    <div className="mt-3 flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-white border border-emerald-200">
+                    <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-white border border-emerald-200">
                       <div className="flex items-center gap-2 min-w-0">
                         <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                         <span className="text-xs font-medium text-slate-700 truncate">
@@ -414,152 +515,240 @@ export default function LayananSimasFormModal({
                   )}
                 </div>
 
-                {/* Picker Data Masjid & Mushalla */}
-                <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-3">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <p className="text-xs font-bold text-slate-800">
-                      Ambil Cepat dari Data Masjid & Mushalla (SIMAS)
-                    </p>
-                    <div className="relative sm:w-64">
-                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                {/* Data Masjid + QR Preview */}
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+                  <div className="md:col-span-9 space-y-4">
+                    {/* Picker */}
+                    <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <p className="text-[11px] font-bold text-slate-700">
+                          Alternatif: Pilih dari Database Masjid & Mushalla
+                        </p>
+                        <div className="relative sm:w-56">
+                          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                          <input
+                            type="text"
+                            value={searchMasjid}
+                            onChange={(e) => setSearchMasjid(e.target.value)}
+                            placeholder="Cari nama / ID / kec..."
+                            className="w-full pl-8 pr-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs"
+                          />
+                        </div>
+                      </div>
+                      <select
+                        value={masjidId}
+                        onChange={(e) => handlePickMasjid(e.target.value)}
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                      >
+                        <option value="">— Pilih Masjid / Mushalla —</option>
+                        {filteredMasjid.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            [{m.jenis_lembaga}] {m.nama_masjid} — {m.id_masjid_simas || 'No ID'} ({m.kecamatan || '-'})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                          Jenis Lembaga
+                        </label>
+                        <select
+                          value={jenisLembaga}
+                          onChange={(e) => setJenisLembaga(e.target.value as 'MASJID' | 'MUSHALLA')}
+                          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                        >
+                          <option value="MASJID">Masjid</option>
+                          <option value="MUSHALLA">Mushalla</option>
+                        </select>
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                          Nama Masjid / Mushalla <span className="text-rose-500">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={namaMasjid}
+                          onChange={(e) => setNamaMasjid(e.target.value)}
+                          placeholder="Otomatis dari PDF / ketik manual"
+                          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                          Nomor Identitas Nasional
+                        </label>
+                        <input
+                          type="text"
+                          value={idMasjidSimas}
+                          onChange={(e) => setIdMasjidSimas(e.target.value)}
+                          placeholder="01.4.28.04.09.000028"
+                          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                          Tipologi
+                        </label>
+                        <input
+                          type="text"
+                          value={tipologi}
+                          onChange={(e) => setTipologi(e.target.value)}
+                          placeholder="Masjid Jami"
+                          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                          Kecamatan
+                        </label>
+                        <input
+                          type="text"
+                          value={kecamatan}
+                          onChange={(e) => setKecamatan(e.target.value)}
+                          placeholder="Buntulia"
+                          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Alamat Lengkap
+                      </label>
                       <input
                         type="text"
-                        value={searchMasjid}
-                        onChange={(e) => setSearchMasjid(e.target.value)}
-                        placeholder="Cari nama / ID SIMAS / kecamatan..."
-                        className="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        value={alamat}
+                        onChange={(e) => setAlamat(e.target.value)}
+                        placeholder="Jl. SMA Buntulia Desa Sipatana Kec. Buntulia"
+                        className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                       />
                     </div>
                   </div>
-                  <select
-                    value={masjidId}
-                    onChange={(e) => handlePickMasjid(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                  >
-                    <option value="">— Pilih Masjid / Mushalla atau Ketik Manual di Bawah —</option>
-                    {filteredMasjid.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        [{m.jenis_lembaga}] {m.nama_masjid} — {m.id_masjid_simas || 'No ID'} ({m.kecamatan || '-'})
-                      </option>
-                    ))}
-                  </select>
-                </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                      Jenis Lembaga
-                    </label>
-                    <select
-                      value={jenisLembaga}
-                      onChange={(e) => setJenisLembaga(e.target.value as 'MASJID' | 'MUSHALLA')}
-                      className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm"
-                    >
-                      <option value="MASJID">Masjid</option>
-                      <option value="MUSHALLA">Mushalla</option>
-                    </select>
+                  {/* QR / Barcode Card */}
+                  <div className="md:col-span-3 p-3.5 rounded-xl border border-slate-200 bg-slate-50 text-center space-y-2">
+                    <p className="text-[11px] font-bold text-slate-700 uppercase tracking-wide flex items-center justify-center gap-1">
+                      <QrCode className="w-3.5 h-3.5 text-emerald-700" /> Barcode SIMAS
+                    </p>
+                    {qrSimasUrl ? (
+                      <>
+                        <div className="bg-white p-2 rounded-lg border border-slate-200 inline-block shadow-2xs">
+                          <img
+                            src={qrSimasUrl}
+                            alt="QR Code SIMAS"
+                            className="w-28 h-28 object-contain"
+                          />
+                        </div>
+                        <div>
+                          <button
+                            type="button"
+                            onClick={() => setQrSimasUrl(null)}
+                            className="text-[10px] font-bold text-rose-600 hover:underline"
+                          >
+                            Hapus QR
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="py-6 px-2 rounded-lg border border-dashed border-slate-300 bg-white text-[10px] text-slate-400">
+                        Otomatis muncul setelah upload PDF dari SIMAS
+                      </div>
+                    )}
                   </div>
-                  <div className="md:col-span-2">
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                      Nama Masjid / Mushalla <span className="text-rose-500">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={namaMasjid}
-                      onChange={(e) => setNamaMasjid(e.target.value)}
-                      placeholder="Contoh: AL-ANSHOR"
-                      className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                      Nomor ID SIMAS
-                    </label>
-                    <input
-                      type="text"
-                      value={idMasjidSimas}
-                      onChange={(e) => setIdMasjidSimas(e.target.value)}
-                      placeholder="01.4.28.04.09.000028"
-                      className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                      Tipologi
-                    </label>
-                    <input
-                      type="text"
-                      value={tipologi}
-                      onChange={(e) => setTipologi(e.target.value)}
-                      placeholder="Contoh: Masjid Jami"
-                      className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                      Kecamatan
-                    </label>
-                    <input
-                      type="text"
-                      value={kecamatan}
-                      onChange={(e) => setKecamatan(e.target.value)}
-                      placeholder="Contoh: Buntulia"
-                      className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Alamat Lengkap
-                  </label>
-                  <input
-                    type="text"
-                    value={alamat}
-                    onChange={(e) => setAlamat(e.target.value)}
-                    placeholder="Jl. SMA Buntulia Desa Sipatana Kec. Buntulia"
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                  />
                 </div>
               </div>
             )}
 
             {step === 2 && (
               <div className="space-y-4">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                      Nomor Surat Keluar
-                    </label>
-                    <input
-                      type="text"
-                      value={nomorSurat}
-                      onChange={(e) => setNomorSurat(e.target.value)}
-                      placeholder="Contoh: B-123/Kk.30.05/BA.01.1/12/2026"
-                      className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                    />
+                {/* Format Nomor Surat Keluar Otomatis */}
+                <div className="p-4 rounded-xl bg-emerald-50/50 border border-emerald-200 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-emerald-950">
+                      Format Nomor Surat Keluar Otomatis
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!manualNomorMode) setNomorSuratManual(computedNomorSurat);
+                        setManualNomorMode(!manualNomorMode);
+                      }}
+                      className="text-[11px] font-bold text-emerald-700 hover:underline"
+                    >
+                      {manualNomorMode ? '← Kembali ke Format Otomatis' : 'Edit Manual'}
+                    </button>
                   </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                      Tanggal Surat Keluar
-                    </label>
-                    <input
-                      type="date"
-                      value={tanggalSurat}
-                      onChange={(e) => setTanggalSurat(e.target.value)}
-                      className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                    />
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                        Tanggal Surat Keluar
+                      </label>
+                      <input
+                        type="date"
+                        value={tanggalSurat}
+                        onChange={(e) => setTanggalSurat(e.target.value)}
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      />
+                    </div>
+
+                    {manualNomorMode ? (
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                          Nomor Surat Keluar (Manual)
+                        </label>
+                        <input
+                          type="text"
+                          value={nomorSuratManual}
+                          onChange={(e) => setNomorSuratManual(e.target.value)}
+                          placeholder="B-3314/Kk.30.03/5-d/BA.00/12/2026"
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        />
+                      </div>
+                    ) : (
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                          Nomor Urut Surat (Cukup input angka)
+                        </label>
+                        <div className="flex items-center rounded-xl border border-slate-300 bg-white overflow-hidden focus-within:ring-2 focus-within:ring-emerald-500">
+                          <span className="px-3 py-2.5 bg-slate-100 text-slate-600 text-xs font-mono font-bold border-r border-slate-200">
+                            B-
+                          </span>
+                          <input
+                            type="text"
+                            value={nomorUrut}
+                            onChange={(e) => setNomorUrut(e.target.value)}
+                            placeholder="3314"
+                            className="flex-1 min-w-0 px-3 py-2.5 text-sm font-mono font-bold focus:outline-none"
+                          />
+                          <span className="px-2.5 py-2.5 bg-slate-100 text-slate-600 text-[11px] font-mono border-l border-slate-200 whitespace-nowrap">
+                            /{NOMOR_SURAT_KODE_BAKU}/{bulanPreview}/{tahunPreview}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="px-3 py-2 rounded-lg bg-white border border-emerald-200 text-xs flex flex-wrap items-center gap-2">
+                    <span className="text-slate-500 font-medium">Preview Nomor Surat:</span>
+                    <span className="font-mono font-extrabold text-emerald-900">
+                      {computedNomorSurat || '(Isi nomor urut di atas)'}
+                    </span>
                   </div>
                 </div>
 
-                {/* Pejabat TTD */}
+                {/* Pejabat TTD + Plt./Plh. */}
                 <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <p className="text-xs font-bold text-slate-800">Pejabat Penandatangan (TTD)</p>
+                    <p className="text-xs font-bold text-slate-800">
+                      Pejabat Penandatangan (TTD)
+                    </p>
                     {pejabatOptions.length > 0 && (
                       <select
                         defaultValue=""
@@ -568,12 +757,14 @@ export default function LayananSimasFormModal({
                           if (picked) {
                             setPejabatNama(picked.nama);
                             setPejabatNip(picked.nip);
-                            setPejabatJabatan(picked.jabatan);
+                            setPejabatJabatan(
+                              picked.jabatan.replace(/^(Plt\.?|Plh\.?)\s+/i, '')
+                            );
                           }
                         }}
                         className="rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-900"
                       >
-                        <option value="">— Pilih Cepat dari Daftar Pejabat —</option>
+                        <option value="">— Pilih dari Daftar Para Pejabat —</option>
                         {pejabatOptions.map((opt) => (
                           <option key={opt.id} value={opt.id}>
                             {opt.label}
@@ -583,7 +774,21 @@ export default function LayananSimasFormModal({
                     )}
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                        Status Penandatangan
+                      </label>
+                      <select
+                        value={statusPejabat}
+                        onChange={(e) => setStatusPejabat(e.target.value as StatusPejabatTtd)}
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-emerald-900"
+                      >
+                        <option value="Definitif">Definitif (Pejabat Tetap)</option>
+                        <option value="Plt.">Plt. (Pelaksana Tugas)</option>
+                        <option value="Plh.">Plh. (Pelaksana Harian)</option>
+                      </select>
+                    </div>
                     <div>
                       <label className="block text-[11px] font-bold text-slate-600 mb-1">
                         Nama Pejabat
@@ -605,14 +810,14 @@ export default function LayananSimasFormModal({
                         value={pejabatNip}
                         onChange={(e) => setPejabatNip(e.target.value)}
                         placeholder="197501012000031001"
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-mono"
                       />
                     </div>
                   </div>
 
                   <div>
                     <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                      Jabatan Pejabat (Diketik manual sesuai SK / Plt. / Plh.)
+                      Jabatan Induk (Otomatis digabung dengan {statusPejabat})
                     </label>
                     <input
                       type="text"
@@ -621,6 +826,9 @@ export default function LayananSimasFormModal({
                       placeholder="Kepala Kantor Kementerian Agama Kabupaten Pohuwato"
                       className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
                     />
+                    <p className="text-[10px] text-emerald-700 font-semibold mt-1">
+                      Akan tercetak sebagai: {effectiveJabatan || '-'}
+                    </p>
                   </div>
                 </div>
 
@@ -745,16 +953,15 @@ export default function LayananSimasFormModal({
                     <strong>Masjid/Mushalla:</strong> {namaMasjid || '-'} ({idMasjidSimas || 'No ID'})
                   </p>
                   <p className="text-slate-600">
-                    <strong>Nomor Surat Keluar:</strong> {nomorSurat || 'Belum diisi'}
+                    <strong>Nomor Surat Keluar:</strong> {computedNomorSurat || 'Belum diisi'}
                   </p>
                   <p className="text-slate-600">
-                    <strong>Pejabat TTD:</strong> {pejabatNama || '-'} ({pejabatJabatan || '-'})
+                    <strong>Pejabat TTD:</strong> {pejabatNama || '-'} — {effectiveJabatan || '-'}
                   </p>
                   <p className="text-slate-600">
-                    <strong>File Mentah SIMAS:</strong>{' '}
-                    {fileSimasUrl ? 'Sudah diunggah' : 'Belum diunggah'} •{' '}
-                    <strong>File Final (TTD & Cap):</strong>{' '}
-                    {fileFinalUrl ? 'Sudah diunggah' : 'Belum diunggah'}
+                    <strong>QR SIMAS:</strong> {qrSimasUrl ? 'Tersedia' : 'Tidak ada'} •{' '}
+                    <strong>File SIMAS:</strong> {fileSimasUrl ? 'Ada' : 'Belum'} •{' '}
+                    <strong>File Final:</strong> {fileFinalUrl ? 'Ada' : 'Belum'}
                   </p>
                 </div>
               </div>

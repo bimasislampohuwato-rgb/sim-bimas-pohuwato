@@ -39,7 +39,8 @@ export type MasterSubSectionKey =
   | 'kategori_jabatan'
   | 'kua'
   | 'kecamatan'
-  | 'logo_instansi';
+  | 'logo_instansi'
+  | 'daftar_pejabat';
 
 export type ModalEntity = 'jabatan' | 'kategori_jabatan' | 'kua' | 'kecamatan';
 
