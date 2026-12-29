@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import Link from 'next/link';
-import { Download, X, Printer, ExternalLink } from 'lucide-react';
+import { Download, X, Printer, ExternalLink, CheckCircle2, Upload, Loader2 } from 'lucide-react';
 import { useSystemSettings } from '@/components/providers/SystemSettingsProvider';
 import { buildKiblatVerifyUrl, formatTanggalIndoSafe } from '@/lib/kiblat/math';
 import {
@@ -13,7 +13,12 @@ import {
   type KopStyleConfig,
   type StatusPejabatTtd,
 } from '@/lib/layanan-simas/types';
-import { supabase } from '@/lib/supabase/client';
+import {
+  approveKiblatTteInternal,
+  getKemenagKopAndPejabat,
+  saveKiblatFinalPdf,
+  type KiblatPejabatOption,
+} from '@/app/admin/kebimasislaman/_actions/kiblat-tte';
 import {
   CERTIFICATE_TEMPLATES,
   renderCertificateToPdfBlob,
@@ -133,52 +138,41 @@ export default function SertifikatKiblatModal({
     kop_baris_2: string;
     kop_baris_3: string;
     kop_baris_4: string;
+    logo_url: string;
     style: KopStyleConfig;
   }>({
     kop_baris_1: 'KEMENTERIAN AGAMA REPUBLIK INDONESIA',
     kop_baris_2: 'KANTOR KEMENTERIAN AGAMA KABUPATEN POHUWATO',
     kop_baris_3: 'SEKSI BIMBINGAN MASYARAKAT ISLAM',
     kop_baris_4: 'Jl. Kompleks Perkantoran Blok C, Marisa, Kab. Pohuwato',
+    logo_url: '',
     style: DEFAULT_KOP_STYLE,
   });
+  const [serverPejabatList, setServerPejabatList] = useState<KiblatPejabatOption[]>([]);
+  const [approvingTte, setApprovingTte] = useState(false);
+  const [tteApprovedInfo, setTteApprovedInfo] = useState<string | null>(null);
+  const [uploadingFinalPdf, setUploadingFinalPdf] = useState(false);
+  const [finalPdfUrl, setFinalPdfUrl] = useState<string | null>(null);
+  const [finalPdfName, setFinalPdfName] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
     let active = true;
-    Promise.all([
-      supabase
-        .from('profil_kantor')
-        .select('kop_baris_1, kop_baris_2, kop_baris_3, kop_baris_4')
-        .eq('jenis_unit', 'kantor_kemenag')
-        .limit(1)
-        .maybeSingle(),
-      supabase
-        .from('app_settings')
-        .select('value_text')
-        .eq('key_name', 'kop_style_kantor_kemenag_pohuwato')
-        .maybeSingle(),
-    ])
-      .then(([pkRes, styleRes]) => {
+    setTteApprovedInfo(null);
+    setFinalPdfUrl(null);
+    setFinalPdfName(null);
+    getKemenagKopAndPejabat()
+      .then((res) => {
         if (!active) return;
-        let parsedStyle = DEFAULT_KOP_STYLE;
-        if (styleRes.data?.value_text) {
-          try {
-            parsedStyle = { ...DEFAULT_KOP_STYLE, ...JSON.parse(styleRes.data.value_text) };
-          } catch {
-            parsedStyle = DEFAULT_KOP_STYLE;
-          }
-        }
         setKopKemenag({
-          kop_baris_1:
-            pkRes.data?.kop_baris_1 || 'KEMENTERIAN AGAMA REPUBLIK INDONESIA',
-          kop_baris_2:
-            pkRes.data?.kop_baris_2 || 'KANTOR KEMENTERIAN AGAMA KABUPATEN POHUWATO',
-          kop_baris_3:
-            pkRes.data?.kop_baris_3 || 'SEKSI BIMBINGAN MASYARAKAT ISLAM',
-          kop_baris_4:
-            pkRes.data?.kop_baris_4 || 'Jl. Kompleks Perkantoran Blok C, Marisa, Kab. Pohuwato',
-          style: parsedStyle,
+          kop_baris_1: res.data.kop_baris_1,
+          kop_baris_2: res.data.kop_baris_2,
+          kop_baris_3: res.data.kop_baris_3,
+          kop_baris_4: res.data.kop_baris_4,
+          logo_url: res.data.logo_url,
+          style: res.data.style,
         });
+        setServerPejabatList(res.data.pejabatList || []);
       })
       .catch(() => {
         // fallback ke default
@@ -190,19 +184,88 @@ export default function SertifikatKiblatModal({
 
   if (!open || !data) return null;
 
-  const logoUrl = settings.logoUrl || data.logoUrl || '';
-  const sortedPejabat = [...(pejabatUtama || [])].sort(
-    (a, b) => (a.urutan ?? 99) - (b.urutan ?? 99)
-  );
+  const logoUrl = kopKemenag.logo_url || settings.logoUrl || data.logoUrl || '';
+  const mergedPejabat: KiblatPejabatOption[] =
+    serverPejabatList.length > 0
+      ? serverPejabatList
+      : (pejabatUtama || []).map((p) => ({
+          id: p.id,
+          nama: (p as PejabatUtamaItem & { nama_pegawai?: string }).nama_pegawai || p.nama || '',
+          nip: (p as PejabatUtamaItem & { nip_pegawai?: string }).nip_pegawai || '',
+          jabatan: p.jabatan || '',
+          urutan: p.urutan ?? 99,
+        }));
+  const sortedPejabat = [...mergedPejabat].sort((a, b) => a.urutan - b.urutan);
   const pickedPejabat = sortedPejabat[selectedPejabatIdx] || sortedPejabat[0] || null;
   const rawJabatanKepala = pickedPejabat?.jabatan || pickJabatanKepala(pejabatUtama);
   const jabatanKepala = formatJabatanWithStatus(rawJabatanKepala, statusPejabat);
-  const namaPejabatTtd =
-    (pickedPejabat as (PejabatUtamaItem & { nama_pegawai?: string }) | null)?.nama_pegawai ||
-    pickedPejabat?.nama ||
-    '';
-  const nipPejabatTtd =
-    (pickedPejabat as (PejabatUtamaItem & { nip_pegawai?: string }) | null)?.nip_pegawai || '';
+  const namaPejabatTtd = pickedPejabat?.nama || '';
+  const nipPejabatTtd = pickedPejabat?.nip || '';
+
+  const handleApproveTteInternal = async () => {
+    if (!data.nomorRegister) {
+      onNotify?.('error', 'Nomor Register Kosong', 'Isi Nomor Register terlebih dahulu.');
+      return;
+    }
+    setApprovingTte(true);
+    const res = await approveKiblatTteInternal({
+      nomorRegister: data.nomorRegister,
+      pejabatNama: namaPejabatTtd || jabatanKepala,
+      pejabatNip: nipPejabatTtd,
+      pejabatJabatan: jabatanKepala,
+    });
+    setApprovingTte(false);
+    if (!res.success) {
+      onNotify?.('error', 'Gagal Persetujuan TTE', res.error || 'Terjadi kesalahan.');
+      return;
+    }
+    setTteApprovedInfo(
+      `Disetujui oleh ${namaPejabatTtd || jabatanKepala} (${new Date().toLocaleString('id-ID')})`
+    );
+    onNotify?.(
+      'success',
+      'TTE Internal Disetujui',
+      `Sertifikat ${data.nomorRegister} resmi disetujui untuk diterbitkan.`
+    );
+  };
+
+  const handleUploadFinalBsrePdf = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !data.nomorRegister) return;
+    setUploadingFinalPdf(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const upRes = await fetch('/api/kebimasislaman/kiblat/upload-final', {
+        method: 'POST',
+        body: fd,
+      });
+      const upJson = await upRes.json();
+      if (!upRes.ok || !upJson.success) {
+        throw new Error(upJson.error || 'Gagal mengunggah PDF final.');
+      }
+      const saveRes = await saveKiblatFinalPdf({
+        nomorRegister: data.nomorRegister,
+        fileUrl: upJson.url,
+        fileName: upJson.name || file.name,
+      });
+      if (!saveRes.success) {
+        throw new Error(saveRes.error || 'Gagal menyimpan referensi PDF final.');
+      }
+      setFinalPdfUrl(upJson.url);
+      setFinalPdfName(upJson.name || file.name);
+      onNotify?.(
+        'success',
+        'PDF Final TTE BSrE Tersimpan',
+        `Sertifikat "${file.name}" berhasil diunggah dan status berubah menjadi TERBIT.`
+      );
+    } catch (err: any) {
+      onNotify?.('error', 'Gagal Upload PDF Final', err?.message || 'Terjadi kesalahan.');
+    } finally {
+      setUploadingFinalPdf(false);
+      e.target.value = '';
+    }
+  };
   const jenisLabel = data.jenisLembaga === 'MUSHALLA' ? 'Mushalla' : 'Masjid';
   const qrSeed = buildKiblatVerifyUrl(data.kodeVerifikasi || data.nomorRegister || '');
   const issuedDate = formatTanggalIndoSafe(data.tanggalTerbit || data.tanggalPengukuran);
@@ -497,7 +560,7 @@ export default function SertifikatKiblatModal({
               >
                 {sortedPejabat.map((p, idx) => (
                   <option key={p.id} value={idx}>
-                    {(p as PejabatUtamaItem & { nama_pegawai?: string }).nama_pegawai || p.nama || p.jabatan} — {p.jabatan}
+                    {p.nama || p.jabatan} — {p.jabatan}
                   </option>
                 ))}
               </select>
@@ -508,6 +571,78 @@ export default function SertifikatKiblatModal({
             >
               Kelola Pejabat TTE <ExternalLink className="w-3 h-3" />
             </Link>
+          </div>
+        </div>
+
+        {/* Alur Persetujuan TTE Internal & Upload PDF Final Hasil TTE BSrE */}
+        <div className="bg-emerald-50/60 border border-emerald-200 rounded-xl p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-bold uppercase text-emerald-950">
+                Pengesahan &amp; Arsip TTE
+              </span>
+              {finalPdfUrl ? (
+                <span className="px-2 py-0.5 rounded-full bg-emerald-700 text-white text-[10px] font-bold">
+                  Terbit (PDF TTE BSrE)
+                </span>
+              ) : tteApprovedInfo ? (
+                <span className="px-2 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-bold">
+                  Disetujui Internal
+                </span>
+              ) : (
+                <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold">
+                  Menunggu TTE
+                </span>
+              )}
+            </div>
+            {tteApprovedInfo && (
+              <p className="text-[11px] text-emerald-800 font-medium flex items-center gap-1">
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> {tteApprovedInfo}
+              </p>
+            )}
+            {finalPdfUrl && (
+              <a
+                href={finalPdfUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="text-[11px] font-bold text-blue-700 hover:underline inline-flex items-center gap-1"
+              >
+                Lihat PDF Final BSrE: {finalPdfName || 'Sertifikat Final.pdf'}{' '}
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={approvingTte}
+              onClick={handleApproveTteInternal}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition disabled:opacity-60"
+            >
+              {approvingTte ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <CheckCircle2 className="w-3.5 h-3.5" />
+              )}
+              {approvingTte ? 'Memproses...' : 'Setujui TTE Internal'}
+            </button>
+
+            <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer transition">
+              {uploadingFinalPdf ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Upload className="w-3.5 h-3.5" />
+              )}
+              {uploadingFinalPdf ? 'Mengunggah...' : 'Upload PDF TTE BSrE'}
+              <input
+                type="file"
+                accept="application/pdf"
+                disabled={uploadingFinalPdf}
+                onChange={handleUploadFinalBsrePdf}
+                className="hidden"
+              />
+            </label>
           </div>
         </div>
 
@@ -552,15 +687,46 @@ export default function SertifikatKiblatModal({
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b-2 border-emerald-900 pb-4">
                 <div className="flex items-center gap-3">
                   <LogoBadge logoUrl={logoUrl} className="w-12 h-12" />
-                  <div>
-                    <div className="text-[10px] font-bold tracking-widest text-emerald-700 uppercase">
-                      Kementerian Agama Republik Indonesia
+                  <div className="space-y-0.5 leading-tight">
+                    <div
+                      style={{
+                        fontFamily: kopKemenag.style.baris_1.fontFamily,
+                        fontSize: `${kopKemenag.style.baris_1.fontSize}pt`,
+                        color: kopKemenag.style.baris_1.color,
+                        fontWeight: kopKemenag.style.baris_1.bold ? 700 : 400,
+                      }}
+                    >
+                      {kopKemenag.kop_baris_1}
                     </div>
-                    <div className="text-sm font-extrabold text-slate-900 uppercase">
-                      Kantor Kementerian Agama Kabupaten Pohuwato
+                    <div
+                      style={{
+                        fontFamily: kopKemenag.style.baris_2.fontFamily,
+                        fontSize: `${kopKemenag.style.baris_2.fontSize}pt`,
+                        color: kopKemenag.style.baris_2.color,
+                        fontWeight: kopKemenag.style.baris_2.bold ? 700 : 400,
+                      }}
+                    >
+                      {kopKemenag.kop_baris_2}
                     </div>
-                    <div className="text-[10px] text-slate-500">
-                      Jl. Kompleks Perkantoran Blok C, Marisa, Kab. Pohuwato, Gorontalo
+                    <div
+                      style={{
+                        fontFamily: kopKemenag.style.baris_3.fontFamily,
+                        fontSize: `${kopKemenag.style.baris_3.fontSize}pt`,
+                        color: kopKemenag.style.baris_3.color,
+                        fontWeight: kopKemenag.style.baris_3.bold ? 700 : 400,
+                      }}
+                    >
+                      {kopKemenag.kop_baris_3}
+                    </div>
+                    <div
+                      style={{
+                        fontFamily: kopKemenag.style.baris_4.fontFamily,
+                        fontSize: `${kopKemenag.style.baris_4.fontSize}pt`,
+                        color: kopKemenag.style.baris_4.color,
+                        fontWeight: kopKemenag.style.baris_4.bold ? 700 : 400,
+                      }}
+                    >
+                      {kopKemenag.kop_baris_4}
                     </div>
                   </div>
                 </div>
@@ -628,13 +794,47 @@ export default function SertifikatKiblatModal({
           <div className="bg-gradient-to-br from-[#fffef9] via-[#fdf8e7] to-[#ede3c3] border-[6px] border-emerald-900 p-2 sm:p-3 text-gray-900 rounded-lg shadow-inner">
             <div className="border-2 border-amber-600 p-1">
               <div className="border border-emerald-700/60 p-4 sm:p-7 space-y-5 text-center">
-                <div className="flex flex-col items-center gap-2">
+                <div className="flex flex-col items-center gap-1.5 leading-tight">
                   <LogoBadge logoUrl={logoUrl} className="w-16 h-16" />
-                  <div className="text-[11px] font-serif font-bold tracking-[0.18em] uppercase text-emerald-800">
-                    Kementerian Agama Republik Indonesia
+                  <div
+                    style={{
+                      fontFamily: kopKemenag.style.baris_1.fontFamily,
+                      fontSize: `${kopKemenag.style.baris_1.fontSize}pt`,
+                      color: kopKemenag.style.baris_1.color,
+                      fontWeight: kopKemenag.style.baris_1.bold ? 700 : 400,
+                    }}
+                  >
+                    {kopKemenag.kop_baris_1}
                   </div>
-                  <div className="text-sm sm:text-base font-serif font-extrabold uppercase text-emerald-950">
-                    Kantor Kementerian Agama Kabupaten Pohuwato
+                  <div
+                    style={{
+                      fontFamily: kopKemenag.style.baris_2.fontFamily,
+                      fontSize: `${kopKemenag.style.baris_2.fontSize}pt`,
+                      color: kopKemenag.style.baris_2.color,
+                      fontWeight: kopKemenag.style.baris_2.bold ? 700 : 400,
+                    }}
+                  >
+                    {kopKemenag.kop_baris_2}
+                  </div>
+                  <div
+                    style={{
+                      fontFamily: kopKemenag.style.baris_3.fontFamily,
+                      fontSize: `${kopKemenag.style.baris_3.fontSize}pt`,
+                      color: kopKemenag.style.baris_3.color,
+                      fontWeight: kopKemenag.style.baris_3.bold ? 700 : 400,
+                    }}
+                  >
+                    {kopKemenag.kop_baris_3}
+                  </div>
+                  <div
+                    style={{
+                      fontFamily: kopKemenag.style.baris_4.fontFamily,
+                      fontSize: `${kopKemenag.style.baris_4.fontSize}pt`,
+                      color: kopKemenag.style.baris_4.color,
+                      fontWeight: kopKemenag.style.baris_4.bold ? 700 : 400,
+                    }}
+                  >
+                    {kopKemenag.kop_baris_4}
                   </div>
                 </div>
 
@@ -696,15 +896,46 @@ export default function SertifikatKiblatModal({
               <div className="border border-emerald-700/60 p-4 sm:p-7 space-y-5">
                 <div className="flex flex-col sm:flex-row items-center gap-4 border-b-2 border-emerald-900 pb-4">
                   <LogoBadge logoUrl={logoUrl} className="w-16 h-16" />
-                  <div className="flex-1 text-center sm:pr-16">
-                    <div className="text-[11px] font-bold tracking-[0.2em] uppercase text-emerald-800">
-                      Kementerian Agama Republik Indonesia
+                  <div className="flex-1 text-center sm:pr-16 space-y-0.5 leading-tight">
+                    <div
+                      style={{
+                        fontFamily: kopKemenag.style.baris_1.fontFamily,
+                        fontSize: `${kopKemenag.style.baris_1.fontSize}pt`,
+                        color: kopKemenag.style.baris_1.color,
+                        fontWeight: kopKemenag.style.baris_1.bold ? 700 : 400,
+                      }}
+                    >
+                      {kopKemenag.kop_baris_1}
                     </div>
-                    <div className="text-sm sm:text-lg font-serif font-extrabold uppercase text-emerald-950 mt-0.5">
-                      Kantor Kementerian Agama Kabupaten Pohuwato
+                    <div
+                      style={{
+                        fontFamily: kopKemenag.style.baris_2.fontFamily,
+                        fontSize: `${kopKemenag.style.baris_2.fontSize}pt`,
+                        color: kopKemenag.style.baris_2.color,
+                        fontWeight: kopKemenag.style.baris_2.bold ? 700 : 400,
+                      }}
+                    >
+                      {kopKemenag.kop_baris_2}
                     </div>
-                    <div className="text-[11px] text-gray-600 mt-0.5">
-                      Jl. Kompleks Perkantoran Blok C, Marisa, Kabupaten Pohuwato, Provinsi Gorontalo
+                    <div
+                      style={{
+                        fontFamily: kopKemenag.style.baris_3.fontFamily,
+                        fontSize: `${kopKemenag.style.baris_3.fontSize}pt`,
+                        color: kopKemenag.style.baris_3.color,
+                        fontWeight: kopKemenag.style.baris_3.bold ? 700 : 400,
+                      }}
+                    >
+                      {kopKemenag.kop_baris_3}
+                    </div>
+                    <div
+                      style={{
+                        fontFamily: kopKemenag.style.baris_4.fontFamily,
+                        fontSize: `${kopKemenag.style.baris_4.fontSize}pt`,
+                        color: kopKemenag.style.baris_4.color,
+                        fontWeight: kopKemenag.style.baris_4.bold ? 700 : 400,
+                      }}
+                    >
+                      {kopKemenag.kop_baris_4}
                     </div>
                   </div>
                 </div>
