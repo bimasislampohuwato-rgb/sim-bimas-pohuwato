@@ -374,19 +374,45 @@ export default function KebimasislamanClient({ initialData, initialError }: Kebi
       if (importMode === 'masjid') {
         const payloads = importRowsPreview
           .map((row) => {
-            const nama = readCell(row, ['nama_masjid', 'Nama Masjid', 'Nama Lembaga', 'Nama']);
+            const namaMasjidCell = readCell(row, ['nama_masjid', 'Nama Masjid']);
+            const namaMushallaCell = readCell(row, ['nama_mushalla', 'Nama Mushalla', 'Nama Mushola']);
+            const nama =
+              namaMasjidCell ||
+              namaMushallaCell ||
+              readCell(row, ['Nama Lembaga', 'Nama']);
             if (!nama) return null;
+
+            const idMasjidCell = readCell(row, ['ID Masjid']);
+            const idMushallaCell = readCell(row, ['ID Mushalla', 'ID Mushola']);
             const idSimas =
-              readCell(row, ['id_masjid_simas', 'ID Masjid SIMAS', 'ID SIMAS']) || null;
-            const idBaru = readCell(row, ['id_baru_simas', 'ID Baru SIMAS']) || null;
+              readCell(row, ['id_masjid_simas', 'ID Masjid SIMAS', 'ID SIMAS']) ||
+              idMasjidCell ||
+              idMushallaCell ||
+              null;
+            const idBaru =
+              readCell(row, ['id_baru_simas', 'ID Baru SIMAS', 'ID Baru']) || null;
+            const jenisFromHeader =
+              !namaMasjidCell && namaMushallaCell
+                ? 'MUSHALLA'
+                : !idMasjidCell && idMushallaCell
+                  ? 'MUSHALLA'
+                  : readCell(row, ['jenis_lembaga', 'Jenis']);
             const kec = kuaKecamatanLock || readCell(row, ['kecamatan', 'Kecamatan']) || null;
+
+            const rawLat = parseNumberOrNull(readCell(row, ['latitude_simas', 'Latitude']));
+            const rawLng = parseNumberOrNull(readCell(row, ['longitude_simas', 'Longitude']));
+            const validLat = rawLat !== null && rawLat >= -90 && rawLat <= 90 ? rawLat : null;
+            const validLng = rawLng !== null && rawLng >= -180 && rawLng <= 180 ? rawLng : null;
+
             return {
-              jenis_lembaga: detectJenis(idSimas, idBaru, readCell(row, ['jenis_lembaga', 'Jenis'])),
+              jenis_lembaga: detectJenis(idSimas, idBaru, jenisFromHeader),
               id_masjid_simas: idSimas,
               id_baru_simas: idBaru,
               nama_masjid: nama,
-              provinsi: 'Gorontalo',
-              kabupaten_kota: 'Pohuwato',
+              provinsi: readCell(row, ['provinsi', 'Provinsi']) || 'Gorontalo',
+              kabupaten_kota:
+                readCell(row, ['kabupaten_kota', 'Kabupaten/Kota', 'Kabupaten']) ||
+                'Kabupaten Pohuwato',
               kecamatan: kec,
               tipologi: readCell(row, ['tipologi', 'Tipologi']) || null,
               status_tanah: readCell(row, ['status_tanah', 'Status Tanah']) || null,
@@ -396,8 +422,8 @@ export default function KebimasislamanClient({ initialData, initialError }: Kebi
               luas_bangunan: readCell(row, ['luas_bangunan', 'Luas Bangunan']) || null,
               telepon: readCell(row, ['telepon', 'Telepon', 'No HP']) || null,
               email: readCell(row, ['email', 'Email']) || null,
-              latitude_simas: parseNumberOrNull(readCell(row, ['latitude_simas', 'Latitude'])),
-              longitude_simas: parseNumberOrNull(readCell(row, ['longitude_simas', 'Longitude'])),
+              latitude_simas: validLat,
+              longitude_simas: validLng,
               sumber_data: 'Import Excel SIMAS',
               updated_at: new Date().toISOString(),
             };
@@ -405,7 +431,9 @@ export default function KebimasislamanClient({ initialData, initialError }: Kebi
           .filter(Boolean);
 
         if (payloads.length === 0) {
-          throw new Error('Tidak ada baris valid dengan kolom nama_masjid.');
+          throw new Error(
+            'Tidak ada baris valid dengan kolom Nama Masjid atau Nama Mushalla.'
+          );
         }
         const response = await fetch('/api/kebimasislaman/import', {
           method: 'POST',

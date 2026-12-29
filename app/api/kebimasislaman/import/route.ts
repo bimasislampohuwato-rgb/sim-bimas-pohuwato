@@ -1,4 +1,4 @@
-import { createClient } from '@/lib/supabase/server';
+import { supabaseAdmin } from '@/lib/supabase/admin';
 import { requireApiAdmin } from '@/lib/auth/api-auth';
 import { NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
@@ -8,7 +8,7 @@ const MAX_IMPORT_ROWS = 500;
 const ALLOWED_FIELDS_BY_MODE: Record<string, { tableName: string; onConflict: string; fields: string[] }> = {
   masjid: {
     tableName: 'masjid_mushalla',
-    onConflict: '',
+    onConflict: 'id_masjid_simas',
     fields: [
       'jenis_lembaga',
       'id_masjid_simas',
@@ -141,16 +141,55 @@ export async function POST(request: Request) {
       sanitizedPayloads.push(cleaned);
     }
 
-    const supabase = await createClient();
+    if (mode === 'masjid') {
+      // Pisahkan baris ber-ID SIMAS (upsert + dedup) dan tanpa ID SIMAS (insert)
+      const withIdMap = new Map<string, Record<string, unknown>>();
+      const withoutId: Record<string, unknown>[] = [];
+
+      for (const row of sanitizedPayloads) {
+        const rawId = typeof row.id_masjid_simas === 'string' ? row.id_masjid_simas.trim() : '';
+        if (rawId) {
+          withIdMap.set(rawId, { ...row, id_masjid_simas: rawId });
+        } else {
+          withoutId.push({ ...row, id_masjid_simas: null });
+        }
+      }
+
+      const withIdRows = Array.from(withIdMap.values());
+      if (withIdRows.length > 0) {
+        const { error: upsertError } = await supabaseAdmin
+          .from(config.tableName)
+          .upsert(withIdRows, { onConflict: 'id_masjid_simas' });
+        if (upsertError) {
+          return NextResponse.json({ error: upsertError.message }, { status: 500 });
+        }
+      }
+      if (withoutId.length > 0) {
+        const { error: insertError } = await supabaseAdmin
+          .from(config.tableName)
+          .insert(withoutId);
+        if (insertError) {
+          return NextResponse.json({ error: insertError.message }, { status: 500 });
+        }
+      }
+
+      revalidatePath('/admin/kebimasislaman');
+      return NextResponse.json({
+        success: true,
+        importedCount: withIdRows.length + withoutId.length,
+        deduplicatedCount: sanitizedPayloads.length - (withIdRows.length + withoutId.length),
+      });
+    }
+
     let error: Error | null = null;
 
     if (config.onConflict) {
-      const { error: upsertError } = await supabase
+      const { error: upsertError } = await supabaseAdmin
         .from(config.tableName)
         .upsert(sanitizedPayloads, { onConflict: config.onConflict });
       error = upsertError;
     } else {
-      const { error: insertError } = await supabase
+      const { error: insertError } = await supabaseAdmin
         .from(config.tableName)
         .insert(sanitizedPayloads);
       error = insertError;
