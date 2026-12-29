@@ -71,3 +71,38 @@ export function buildKiblatVerifyUrl(kodeVerifikasi: string): string {
       : 'https://bimasislampohuwato.vercel.app';
   return `${origin}/verifikasi/kiblat/${encodeURIComponent(cleanKode)}`;
 }
+
+export function decimalToDmsString(value: number, axis: 'lat' | 'lon'): string {
+  if (!Number.isFinite(value)) return '';
+  const abs = Math.abs(value);
+  const deg = Math.floor(abs);
+  const minFloat = (abs - deg) * 60;
+  const min = Math.floor(minFloat);
+  const sec = (minFloat - min) * 60;
+  const dir =
+    axis === 'lat' ? (value >= 0 ? 'LU' : 'LS') : value >= 0 ? 'BT' : 'BB';
+  const degPad = axis === 'lat' ? String(deg).padStart(2, '0') : String(deg).padStart(3, '0');
+  const minPad = String(min).padStart(2, '0');
+  const secStr = sec.toFixed(2).padStart(5, '0');
+  return `${degPad}° ${minPad}' ${secStr}" ${dir}`;
+}
+
+export function haversineDistanceMeters(
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number
+): number {
+  const R = 6371000; // Earth radius in meters
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) *
+      Math.cos(toRad(lat2)) *
+      Math.sin(dLon / 2) *
+      Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return Math.round(R * c);
+}

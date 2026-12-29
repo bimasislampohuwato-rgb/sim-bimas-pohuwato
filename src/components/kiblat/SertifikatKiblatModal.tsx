@@ -2,9 +2,18 @@
 
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { Download, X } from 'lucide-react';
+import Link from 'next/link';
+import { Download, X, Printer, ExternalLink } from 'lucide-react';
 import { useSystemSettings } from '@/components/providers/SystemSettingsProvider';
 import { buildKiblatVerifyUrl, formatTanggalIndoSafe } from '@/lib/kiblat/math';
+import {
+  DEFAULT_KOP_STYLE,
+  formatJabatanWithStatus,
+  type KopLineStyle,
+  type KopStyleConfig,
+  type StatusPejabatTtd,
+} from '@/lib/layanan-simas/types';
+import { supabase } from '@/lib/supabase/client';
 import {
   CERTIFICATE_TEMPLATES,
   renderCertificateToPdfBlob,
@@ -115,13 +124,211 @@ export default function SertifikatKiblatModal({
   const [template, setTemplate] = useState<CertificateTemplateId>('klasik');
   const [downloading, setDownloading] = useState(false);
 
+  // Pilihan TTD: TTE vs Manual + Pejabat + Plt./Plh. + KOP Kantor Kemenag
+  const [modeTtd, setModeTtd] = useState<'TTE' | 'MANUAL'>('TTE');
+  const [statusPejabat, setStatusPejabat] = useState<StatusPejabatTtd>('Definitif');
+  const [selectedPejabatIdx, setSelectedPejabatIdx] = useState<number>(0);
+  const [kopKemenag, setKopKemenag] = useState<{
+    kop_baris_1: string;
+    kop_baris_2: string;
+    kop_baris_3: string;
+    kop_baris_4: string;
+    style: KopStyleConfig;
+  }>({
+    kop_baris_1: 'KEMENTERIAN AGAMA REPUBLIK INDONESIA',
+    kop_baris_2: 'KANTOR KEMENTERIAN AGAMA KABUPATEN POHUWATO',
+    kop_baris_3: 'SEKSI BIMBINGAN MASYARAKAT ISLAM',
+    kop_baris_4: 'Jl. Kompleks Perkantoran Blok C, Marisa, Kab. Pohuwato',
+    style: DEFAULT_KOP_STYLE,
+  });
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    Promise.all([
+      supabase
+        .from('profil_kantor')
+        .select('kop_baris_1, kop_baris_2, kop_baris_3, kop_baris_4')
+        .eq('jenis_unit', 'kantor_kemenag')
+        .limit(1)
+        .maybeSingle(),
+      supabase
+        .from('app_settings')
+        .select('value_text')
+        .eq('key_name', 'kop_style_kantor_kemenag_pohuwato')
+        .maybeSingle(),
+    ])
+      .then(([pkRes, styleRes]) => {
+        if (!active) return;
+        let parsedStyle = DEFAULT_KOP_STYLE;
+        if (styleRes.data?.value_text) {
+          try {
+            parsedStyle = { ...DEFAULT_KOP_STYLE, ...JSON.parse(styleRes.data.value_text) };
+          } catch {
+            parsedStyle = DEFAULT_KOP_STYLE;
+          }
+        }
+        setKopKemenag({
+          kop_baris_1:
+            pkRes.data?.kop_baris_1 || 'KEMENTERIAN AGAMA REPUBLIK INDONESIA',
+          kop_baris_2:
+            pkRes.data?.kop_baris_2 || 'KANTOR KEMENTERIAN AGAMA KABUPATEN POHUWATO',
+          kop_baris_3:
+            pkRes.data?.kop_baris_3 || 'SEKSI BIMBINGAN MASYARAKAT ISLAM',
+          kop_baris_4:
+            pkRes.data?.kop_baris_4 || 'Jl. Kompleks Perkantoran Blok C, Marisa, Kab. Pohuwato',
+          style: parsedStyle,
+        });
+      })
+      .catch(() => {
+        // fallback ke default
+      });
+    return () => {
+      active = false;
+    };
+  }, [open]);
+
   if (!open || !data) return null;
 
   const logoUrl = settings.logoUrl || data.logoUrl || '';
-  const jabatanKepala = pickJabatanKepala(pejabatUtama);
+  const sortedPejabat = [...(pejabatUtama || [])].sort(
+    (a, b) => (a.urutan ?? 99) - (b.urutan ?? 99)
+  );
+  const pickedPejabat = sortedPejabat[selectedPejabatIdx] || sortedPejabat[0] || null;
+  const rawJabatanKepala = pickedPejabat?.jabatan || pickJabatanKepala(pejabatUtama);
+  const jabatanKepala = formatJabatanWithStatus(rawJabatanKepala, statusPejabat);
+  const namaPejabatTtd =
+    (pickedPejabat as (PejabatUtamaItem & { nama_pegawai?: string }) | null)?.nama_pegawai ||
+    pickedPejabat?.nama ||
+    '';
+  const nipPejabatTtd =
+    (pickedPejabat as (PejabatUtamaItem & { nip_pegawai?: string }) | null)?.nip_pegawai || '';
   const jenisLabel = data.jenisLembaga === 'MUSHALLA' ? 'Mushalla' : 'Masjid';
   const qrSeed = buildKiblatVerifyUrl(data.kodeVerifikasi || data.nomorRegister || '');
   const issuedDate = formatTanggalIndoSafe(data.tanggalTerbit || data.tanggalPengukuran);
+
+  const handlePrintWithKopKemenag = async () => {
+    const win = window.open('', '_blank', 'width=1120,height=780');
+    if (!win) {
+      window.print();
+      return;
+    }
+    const qrDataUrl = await QRCode.toDataURL(qrSeed, {
+      width: 280,
+      margin: 2,
+      errorCorrectionLevel: 'M',
+      color: { dark: '#064e3b', light: '#ffffff' },
+    }).catch(() => '');
+
+    const lineCss = (st: KopLineStyle) =>
+      `font-family:'${st.fontFamily}',serif;font-size:${st.fontSize}pt;color:${st.color};font-weight:${st.bold ? 700 : 400};line-height:1.25;`;
+    const esc = (s: string) =>
+      String(s || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+
+    const ttdBlock =
+      modeTtd === 'TTE'
+        ? `<div class="tte-box">
+             ${qrDataUrl ? `<img src="${qrDataUrl}" alt="TTE QR" />` : ''}
+             <div class="tte-note">Ditandatangani secara elektronik oleh:<br/><strong>${esc(namaPejabatTtd || jabatanKepala)}</strong>${nipPejabatTtd ? `<br/>NIP. ${esc(nipPejabatTtd)}` : ''}</div>
+           </div>`
+        : `<div style="height:56px;"></div>
+           <div style="font-weight:700;text-decoration:underline;">${esc(namaPejabatTtd || '............................................')}</div>
+           <div>NIP. ${esc(nipPejabatTtd || '..............................')}</div>`;
+
+    const html = `<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <title>Sertifikat Arah Kiblat - ${esc(data.namaLembaga || '')}</title>
+  <style>
+    @page { size: A4 landscape; margin: 12mm; }
+    * { box-sizing: border-box; }
+    body { font-family: '${esc(kopKemenag.style.baris_1.fontFamily)}', serif; margin: 0; color: #111827; background: #fff; }
+    .frame { border: 6px double #065f46; padding: 18px 28px; height: 100%; display: flex; flex-direction: column; justify-content: space-between; }
+    .kop { display: flex; align-items: center; gap: 16px; border-bottom: 3px double #064e3b; padding-bottom: 10px; }
+    .kop img { width: 64px; height: 64px; object-fit: contain; }
+    .kop-text { flex: 1; text-align: center; }
+    .title { text-align: center; margin: 14px 0 10px; }
+    .title h1 { margin: 0; font-size: 20pt; color: #064e3b; letter-spacing: 1px; text-transform: uppercase; }
+    .title p { margin: 3px 0 0; font-size: 10.5pt; color: #374151; }
+    .target { text-align: center; margin: 8px 0 12px; }
+    .target h2 { margin: 2px 0; font-size: 18pt; color: #111827; }
+    .target p { margin: 0; font-size: 10.5pt; color: #374151; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 10px; padding: 10px 16px; font-size: 10pt; }
+    .row { display: flex; justify-content: space-between; border-bottom: 1px dashed #d1fae5; padding: 3px 0; }
+    .footer { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 14px; font-size: 10pt; }
+    .qr-verify { display: flex; align-items: center; gap: 10px; }
+    .qr-verify img { width: 76px; height: 76px; border: 1px solid #cbd5e1; padding: 2px; }
+    .signer { width: 42%; text-align: left; }
+    .tte-box { display: flex; align-items: center; gap: 10px; border: 1px solid #065f46; border-radius: 8px; padding: 6px 8px; margin-top: 6px; background: #f0fdf4; }
+    .tte-box img { width: 52px; height: 52px; }
+    .tte-note { font-size: 8.5pt; line-height: 1.3; }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <div>
+      <div class="kop">
+        ${logoUrl ? `<img src="${esc(logoUrl)}" alt="Logo" />` : ''}
+        <div class="kop-text">
+          <div style="${lineCss(kopKemenag.style.baris_1)}">${esc(kopKemenag.kop_baris_1)}</div>
+          <div style="${lineCss(kopKemenag.style.baris_2)}">${esc(kopKemenag.kop_baris_2)}</div>
+          <div style="${lineCss(kopKemenag.style.baris_3)}">${esc(kopKemenag.kop_baris_3)}</div>
+          <div style="${lineCss(kopKemenag.style.baris_4)}">${esc(kopKemenag.kop_baris_4)}</div>
+        </div>
+      </div>
+
+      <div class="title">
+        <h1>Sertifikat Arah Kiblat</h1>
+        <p>Nomor Register: <strong>${esc(data.nomorRegister || '-')}</strong></p>
+      </div>
+
+      <div class="target">
+        <p>Dengan ini menerangkan bahwa telah dilakukan kalibrasi / pengukuran arah kiblat pada ${esc(jenisLabel)}:</p>
+        <h2>${esc(data.namaLembaga || '-')}</h2>
+        <p>${esc(data.alamatLengkap || '-')} ${data.kecamatan ? `• Kec. ${esc(data.kecamatan)}` : ''} • ID SIMAS: <strong>${esc(data.idSimas || '-')}</strong></p>
+      </div>
+
+      <div class="grid">
+        <div>
+          <div class="row"><span>Koordinat Lokasi</span><strong>${esc(data.koordinatText || '-')}</strong></div>
+          <div class="row"><span>Azimut Bangunan</span><strong>${esc(data.azimutBangunanText || '-')}</strong></div>
+          <div class="row"><span>Azimut Kiblat</span><strong>${esc(data.azimutKiblatText || '-')}</strong></div>
+        </div>
+        <div>
+          <div class="row"><span>Penyimpangan</span><strong>${esc(data.penyimpanganText || '-')}</strong></div>
+          <div class="row"><span>Status</span><strong>${esc(data.statusPenyimpangan || '-')}</strong></div>
+          <div class="row"><span>Elevasi / Tgl. Ukur</span><strong>${esc(data.elevasiText || '-')} / ${esc(data.tanggalPengukuran || '-')}</strong></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer">
+      <div class="qr-verify">
+        ${qrDataUrl ? `<img src="${qrDataUrl}" alt="QR Verifikasi" />` : ''}
+        <div style="font-size:8.5pt;color:#374151;">
+          <strong>Verifikasi Sertifikat</strong><br/>
+          Kode: <span style="font-family:monospace;font-weight:700;">${esc(data.kodeVerifikasi || '-')}</span>
+        </div>
+      </div>
+      <div class="signer">
+        <div>Pohuwato, ${esc(issuedDate)}</div>
+        <div><strong>${esc(jabatanKepala)}</strong></div>
+        ${ttdBlock}
+      </div>
+    </div>
+  </div>
+  <script>window.onload = function(){ setTimeout(function(){ window.print(); }, 400); };</script>
+</body>
+</html>`;
+
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+  };
 
   const handleDownloadPdf = async () => {
     setDownloading(true);
@@ -218,12 +425,20 @@ export default function SertifikatKiblatModal({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              onClick={handlePrintWithKopKemenag}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-xs transition"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              Cetak / PDF (KOP Kemenag)
+            </button>
+            <button
+              type="button"
               disabled={downloading}
               onClick={handleDownloadPdf}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-xs transition disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-300 text-xs font-bold transition disabled:opacity-60"
             >
               <Download className="w-3.5 h-3.5" />
-              {downloading ? 'Menyiapkan PDF...' : 'Unduh PDF Sertifikat (A4)'}
+              {downloading ? 'Menyiapkan...' : 'Unduh Template Canvas'}
             </button>
             <button
               type="button"
@@ -233,6 +448,66 @@ export default function SertifikatKiblatModal({
               <X className="w-3.5 h-3.5" />
               Tutup
             </button>
+          </div>
+        </div>
+
+        {/* Pengaturan TTD (TTE vs Manual) & Pejabat Penandatangan */}
+        <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-bold uppercase text-slate-600">Model TTD:</span>
+            <button
+              type="button"
+              onClick={() => setModeTtd('TTE')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
+                modeTtd === 'TTE'
+                  ? 'bg-emerald-700 text-white border-emerald-700'
+                  : 'bg-white text-slate-700 border-slate-300'
+              }`}
+            >
+              TTE (Elektronik)
+            </button>
+            <button
+              type="button"
+              onClick={() => setModeTtd('MANUAL')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
+                modeTtd === 'MANUAL'
+                  ? 'bg-emerald-700 text-white border-emerald-700'
+                  : 'bg-white text-slate-700 border-slate-300'
+              }`}
+            >
+              Manual (Tanda Tangan Basah)
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={statusPejabat}
+              onChange={(e) => setStatusPejabat(e.target.value as StatusPejabatTtd)}
+              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-emerald-900"
+            >
+              <option value="Definitif">Definitif</option>
+              <option value="Plt.">Plt.</option>
+              <option value="Plh.">Plh.</option>
+            </select>
+            {sortedPejabat.length > 0 && (
+              <select
+                value={selectedPejabatIdx}
+                onChange={(e) => setSelectedPejabatIdx(Number(e.target.value))}
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 max-w-[260px]"
+              >
+                {sortedPejabat.map((p, idx) => (
+                  <option key={p.id} value={idx}>
+                    {(p as PejabatUtamaItem & { nama_pegawai?: string }).nama_pegawai || p.nama || p.jabatan} — {p.jabatan}
+                  </option>
+                ))}
+              </select>
+            )}
+            <Link
+              href="/admin/master"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold"
+            >
+              Kelola Pejabat TTE <ExternalLink className="w-3 h-3" />
+            </Link>
           </div>
         </div>
 

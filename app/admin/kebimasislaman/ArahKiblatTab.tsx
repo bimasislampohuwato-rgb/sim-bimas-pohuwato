@@ -4,6 +4,8 @@ import React, { useState, useMemo } from 'react';
 import { supabase } from '@/lib/supabase/client';
 import { useSystemSettings } from '@/components/providers/SystemSettingsProvider';
 import {
+  decimalToDmsString,
+  haversineDistanceMeters,
   hitungAzimutKiblatOtomatis,
   hitungPenyimpanganNormalized,
 } from '@/lib/kiblat/math';
@@ -152,6 +154,98 @@ export default function ArahKiblatTab({
   const [fotoPreview, setFotoPreview] = useState('');
   const [catatan, setCatatan] = useState('');
   const [saving, setSaving] = useState(false);
+
+  const [validatingGps, setValidatingGps] = useState(false);
+  const [gpsComparison, setGpsComparison] = useState<{
+    lat: number;
+    lng: number;
+    lintangDms: string;
+    bujurDms: string;
+    elevasi: number | null;
+    azimutKiblat: number | null;
+    accuracy: number;
+    distanceMeters: number | null;
+    isDifferent: boolean;
+  } | null>(null);
+  const [gpsError, setGpsError] = useState<string | null>(null);
+
+  const handleValidateGps = () => {
+    setGpsError(null);
+    setGpsComparison(null);
+    if (typeof window === 'undefined' || !navigator.geolocation) {
+      setGpsError('Browser/perangkat tidak mendukung layanan GPS/Geolocation.');
+      return;
+    }
+
+    setValidatingGps(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setValidatingGps(false);
+        const gpsLat = Number(pos.coords.latitude.toFixed(7));
+        const gpsLng = Number(pos.coords.longitude.toFixed(7));
+        const gpsElev =
+          pos.coords.altitude !== null && Number.isFinite(pos.coords.altitude)
+            ? Number(pos.coords.altitude.toFixed(1))
+            : null;
+        const accuracy = Math.round(pos.coords.accuracy || 0);
+        const lintangDms = decimalToDmsString(gpsLat, 'lat');
+        const bujurDms = decimalToDmsString(gpsLng, 'lon');
+        const newAzKiblat = hitungAzimutKiblatOtomatis(gpsLat, gpsLng);
+
+        const oldLat = parseNumberOrNull(latitude);
+        const oldLng = parseNumberOrNull(longitude);
+        const dist =
+          oldLat !== null && oldLng !== null
+            ? haversineDistanceMeters(oldLat, oldLng, gpsLat, gpsLng)
+            : null;
+
+        const isDifferent = dist === null || dist > 10;
+
+        setGpsComparison({
+          lat: gpsLat,
+          lng: gpsLng,
+          lintangDms,
+          bujurDms,
+          elevasi: gpsElev,
+          azimutKiblat: newAzKiblat,
+          accuracy,
+          distanceMeters: dist,
+          isDifferent,
+        });
+      },
+      (err) => {
+        setValidatingGps(false);
+        setGpsError(
+          err.code === 1
+            ? 'Izin akses lokasi ditolak. Aktifkan izin lokasi di browser Anda.'
+            : err.code === 2
+              ? 'Sinyal GPS/satelit tidak tersedia. Coba di area terbuka.'
+              : 'Waktu pengambilan lokasi habis. Silakan coba lagi.'
+        );
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+    );
+  };
+
+  const handleApplyGpsData = () => {
+    if (!gpsComparison) return;
+    setLatitude(String(gpsComparison.lat));
+    setLintangUtara(gpsComparison.lintangDms);
+    setLongitude(String(gpsComparison.lng));
+    setBujurTimur(gpsComparison.bujurDms);
+    if (gpsComparison.elevasi !== null) {
+      setElevasiTempat(String(gpsComparison.elevasi));
+    }
+    if (gpsComparison.azimutKiblat !== null) {
+      setAzimutKiblat(String(gpsComparison.azimutKiblat));
+    }
+    onNotify(
+      'success',
+      'Data Satelit Diterapkan',
+      'Latitude, Longitude, DMS, Elevasi (bila tersedia), dan Azimut Kiblat telah diperbarui. Silakan cek kembali lalu simpan kalibrasi.'
+    );
+    setGpsComparison(null);
+  };
 
   const [registerModal, setRegisterModal] = useState<{
     kiblatId: string;
@@ -829,6 +923,122 @@ export default function ArahKiblatTab({
                     </option>
                   ))}
                 </select>
+              </div>
+
+              {/* Panel Validasi Titik Koordinat (GPS / Satelit) */}
+              <div className="p-3.5 rounded-xl bg-emerald-50/60 border border-emerald-200 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-bold text-emerald-950">
+                      Validasi Titik Koordinat (GPS / Satelit)
+                    </div>
+                    <p className="text-[11px] text-emerald-800/80">
+                      Bandingkan titik yang tersimpan dengan lokasi satelit aktual saat ini.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleValidateGps}
+                      disabled={validatingGps}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition disabled:opacity-60"
+                    >
+                      {validatingGps ? 'Membaca Sinyal GPS...' : '📍 Validasi Koordinat'}
+                    </button>
+                    {parseNumberOrNull(latitude) !== null && parseNumberOrNull(longitude) !== null && (
+                      <a
+                        href={`https://www.google.com/maps?q=${parseNumberOrNull(latitude)},${parseNumberOrNull(longitude)}&t=k`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="px-3 py-1.5 rounded-lg bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-300 text-xs font-semibold transition"
+                      >
+                        🗺️ Cek Satelit
+                      </a>
+                    )}
+                  </div>
+                </div>
+
+                {gpsError && (
+                  <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+                    {gpsError}
+                  </div>
+                )}
+
+                {gpsComparison && (
+                  <div
+                    className={`p-3.5 rounded-xl border text-xs space-y-2.5 ${
+                      gpsComparison.isDifferent
+                        ? 'bg-amber-50 border-amber-300 text-amber-950'
+                        : 'bg-white border-emerald-300 text-emerald-950'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-bold">
+                        {gpsComparison.distanceMeters === null
+                          ? '📍 Koordinat Satelit Ditemukan (Data Lama Masih Kosong)'
+                          : gpsComparison.isDifferent
+                            ? `⚠️ Terdapat Perbedaan Data (Selisih ± ${gpsComparison.distanceMeters} m)`
+                            : `✅ Koordinat Sesuai (Selisih hanya ${gpsComparison.distanceMeters} m)`}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-white/80 border border-current/20 text-[10px] font-bold">
+                        Akurasi ±{gpsComparison.accuracy} m
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-white/80 rounded-lg p-2.5 border border-black/5">
+                      <div>
+                        <div className="text-[10px] font-bold uppercase text-gray-500">
+                          Data Formulir Saat Ini
+                        </div>
+                        <div className="font-mono text-[11px]">
+                          Lat: {latitude || '-'} ({lintangUtara || '-'})
+                        </div>
+                        <div className="font-mono text-[11px]">
+                          Lng: {longitude || '-'} ({bujurTimur || '-'})
+                        </div>
+                        <div className="text-[11px]">
+                          Elevasi: {elevasiTempat || '-'} m • Az. Kiblat: {azimutKiblat || '-'}°
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] font-bold uppercase text-emerald-700">
+                          Data GPS / Satelit Terbaru
+                        </div>
+                        <div className="font-mono text-[11px] font-semibold">
+                          Lat: {gpsComparison.lat} ({gpsComparison.lintangDms})
+                        </div>
+                        <div className="font-mono text-[11px] font-semibold">
+                          Lng: {gpsComparison.lng} ({gpsComparison.bujurDms})
+                        </div>
+                        <div className="text-[11px] font-semibold">
+                          Elevasi: {gpsComparison.elevasi ?? '(tidak terbaca)'} m • Az. Kiblat:{' '}
+                          {gpsComparison.azimutKiblat ?? '-'}°
+                        </div>
+                      </div>
+                    </div>
+
+                    <p className="text-[10px] text-gray-600">
+                      Catatan: Azimut Bangunan (°) tetap diisi/dipertahankan sesuai pengukuran arah mihrab di lokasi karena GPS tidak membaca orientasi dinding bangunan.
+                    </p>
+
+                    <div className="flex flex-wrap justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setGpsComparison(null)}
+                        className="px-3 py-1.5 rounded-lg border border-gray-300 bg-white text-gray-700 font-semibold"
+                      >
+                        Tetap Gunakan Data Lama
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleApplyGpsData}
+                        className="px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold shadow-xs"
+                      >
+                        Terapkan Data Satelit
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
