@@ -76,6 +76,9 @@ export function ProfilKantorPanel({
     e.preventDefault();
     setSavingStyle(true);
     await saveKopStyleSetting(selectedUnitKey || profilKantor.unit_key, kopStyle);
+    if (selectedLogoFile && handleSaveLogo) {
+      await handleSaveLogo(e);
+    }
     setSavingStyle(false);
     await handleSaveProfilKantor(e);
   };

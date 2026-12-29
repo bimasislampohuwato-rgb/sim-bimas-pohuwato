@@ -91,6 +91,7 @@ export default function PrintSuratSimasModal({
   const bodyPeruntukan = item.peruntukan_rekomendasi || DEFAULT_PERUNTUKAN_REKOMENDASI;
 
   const kopStyle = profilKantor.kop_style || DEFAULT_KOP_STYLE;
+  const letterFontFamily = kopStyle.baris_1.fontFamily || 'Times New Roman';
   const lineCss = (st: KopLineStyle) =>
     `font-family:'${st.fontFamily}', serif;font-size:${st.fontSize}pt;color:${st.color};font-weight:${st.bold ? 700 : 400};line-height:1.25;`;
   const effectivePejabatJabatan = formatJabatanWithStatus(
@@ -207,7 +208,7 @@ export default function PrintSuratSimasModal({
   <style>
     @page { size: A4 portrait; margin: 16mm 18mm; }
     * { box-sizing: border-box; }
-    body { font-family: "Times New Roman", Times, serif; font-size: 11.5pt; line-height: 1.5; color: #111827; margin: 0; }
+    body { font-family: '${escapeHtml(letterFontFamily)}', serif; font-size: 11.5pt; line-height: 1.5; color: #111827; margin: 0; }
     .kop { display: flex; align-items: center; gap: 14px; border-bottom: 3px double #111827; padding-bottom: 10px; margin-bottom: 20px; }
     .kop-logo { width: 68px; height: 68px; object-fit: contain; flex-shrink: 0; }
     .kop-text { flex: 1; text-align: center; }
@@ -364,7 +365,10 @@ export default function PrintSuratSimasModal({
 
         {/* Preview */}
         <div className="flex-1 overflow-y-auto bg-slate-200/70 p-4 sm:p-6">
-          <div className="bg-white max-w-[210mm] mx-auto shadow-lg rounded-md p-6 sm:p-10 font-serif text-slate-900 text-sm space-y-4">
+          <div
+            className="bg-white max-w-[210mm] mx-auto shadow-lg rounded-md p-6 sm:p-10 text-slate-900 text-sm space-y-4"
+            style={{ fontFamily: `'${letterFontFamily}', serif` }}
+          >
             {/* Kop */}
             <div className="flex items-center gap-4 border-b-4 border-double border-slate-900 pb-3">
               {profilKantor.logo_url && (

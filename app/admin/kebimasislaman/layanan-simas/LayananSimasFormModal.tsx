@@ -20,7 +20,6 @@ import {
 } from 'lucide-react';
 import {
   DEFAULT_PERUNTUKAN_REKOMENDASI,
-  JENIS_SURAT_OPTIONS,
   STATUS_SURAT_OPTIONS,
   NOMOR_SURAT_KODE_BAKU,
   buildSimasProfileUrl,
@@ -453,23 +452,6 @@ export default function LayananSimasFormModal({
 
             {step === 1 && (
               <div className="space-y-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Jenis Layanan Surat <span className="text-rose-500">*</span>
-                  </label>
-                  <select
-                    value={jenisSurat}
-                    onChange={(e) => setJenisSurat(e.target.value as JenisSuratSimas)}
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                  >
-                    {JENIS_SURAT_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
                 {/* Upload PDF SIMAS + Auto-extract */}
                 <div className="p-4 rounded-xl border-2 border-dashed border-emerald-300 bg-emerald-50/40 space-y-3">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

@@ -272,13 +272,52 @@ export async function getRohaniwanPageData(): Promise<{
     const pejabatList: RohaniwanPejabatItem[] = missingRefPejabat
       ? []
       : (refPejabatRes.data || []).map(normalizePejabatRow);
+
+    // Sinkronkan juga pejabat Kasi dari Master Data Utama (pejabat_utama) agar tidak perlu input 2x
+    const existingKasiNames = new Set(
+      pejabatList
+        .filter((p) => p.kategori === 'KEPALA_SEKSI')
+        .map((p) => p.nama_lengkap.toLowerCase())
+    );
+    const syncedKasiFromMaster: RohaniwanPejabatItem[] = (pejabatRes.data || [])
+      .filter((r: any) => {
+        const text = `${r.kode_jabatan || ''} ${r.nama_jabatan || ''} ${r.kategori || ''}`.toLowerCase();
+        return (
+          text.includes('seksi_bimas') ||
+          text.includes('kasi_bimas') ||
+          text.includes('kasi bimas') ||
+          text.includes('kepala seksi bimas') ||
+          text.includes('subbag') ||
+          text.includes('kepala seksi')
+        );
+      })
+      .filter((r: any) => {
+        const nm = String(r.nama_pegawai || '').trim();
+        return nm && !existingKasiNames.has(nm.toLowerCase());
+      })
+      .map((r: any) => ({
+        id: `utama_${r.id}`,
+        kategori: 'KEPALA_SEKSI' as KategoriPejabatRohaniwan,
+        pegawai_id: r.pegawai_id ? String(r.pegawai_id) : null,
+        nama_lengkap: String(r.nama_pegawai || '').trim(),
+        nip: String(r.nip_pegawai || '').trim(),
+        jabatan: String(r.nama_jabatan || 'Kepala Seksi Bimas Islam').trim(),
+        is_default: false,
+        is_active: true,
+      }));
+
+    const combinedPejabatList: RohaniwanPejabatItem[] = [
+      ...pejabatList,
+      ...syncedKasiFromMaster,
+    ];
+
     const daftarPetugasList: RohaniwanDaftarPetugasItem[] = missingDaftarPetugas
       ? []
       : (daftarPetugasRes.data || []).map(normalizeDaftarPetugasRow);
 
-    const defaultKasiRef = pejabatList.find(
+    const defaultKasiRef = combinedPejabatList.find(
       (p) => p.kategori === 'KEPALA_SEKSI' && p.is_active && p.is_default
-    ) || pejabatList.find((p) => p.kategori === 'KEPALA_SEKSI' && p.is_active);
+    ) || combinedPejabatList.find((p) => p.kategori === 'KEPALA_SEKSI' && p.is_active);
 
     const kasiBimas: PejabatSigner = defaultKasiRef
       ? {
@@ -298,7 +337,7 @@ export async function getRohaniwanPageData(): Promise<{
         items: needsMigration ? [] : (itemsRes.data || []).map(normalizeRow),
         pegawaiOptions,
         daftarPetugasList,
-        pejabatList,
+        pejabatList: combinedPejabatList,
         kasiBimas,
         profilKantor,
         currentUser: {

@@ -14,6 +14,18 @@ interface PejabatPanelProps {
   onToast: (toast: ToastData) => void;
 }
 
+const KATEGORI_PEJABAT_OPTIONS = [
+  { value: 'pimpinan_kantor', label: 'Pimpinan Kantor (Kepala Kantor)', badge: 'Pimpinan Kantor' },
+  { value: 'subbag_tu', label: 'Sub Bagian Tata Usaha (Kasubbag TU)', badge: 'Subbag TU' },
+  { value: 'seksi_bimas', label: 'Seksi Bimas Islam', badge: 'Seksi Bimas Islam' },
+  { value: 'seksi_lain', label: 'Seksi Lainnya (Pendis, PHU, dll.)', badge: 'Seksi Lainnya' },
+] as const;
+
+function getKategoriBadge(val: string): string {
+  const found = KATEGORI_PEJABAT_OPTIONS.find((k) => k.value === val);
+  return found ? found.badge : 'Pejabat';
+}
+
 const PRESET_JABATAN = [
   'Kepala Kantor Kementerian Agama Kabupaten Pohuwato',
   'Kepala Sub Bagian Tata Usaha',
@@ -41,6 +53,7 @@ export function PejabatPanel({ pegawaiList, onToast }: PejabatPanelProps) {
   const [namaPegawai, setNamaPegawai] = useState('');
   const [nipPegawai, setNipPegawai] = useState('');
   const [namaJabatan, setNamaJabatan] = useState('');
+  const [kategori, setKategori] = useState<string>('pimpinan_kantor');
   const [urutan, setUrutan] = useState<number>(1);
 
   const loadData = useCallback(async () => {
@@ -63,6 +76,7 @@ export function PejabatPanel({ pegawaiList, onToast }: PejabatPanelProps) {
     setNamaPegawai('');
     setNipPegawai('');
     setNamaJabatan('');
+    setKategori('pimpinan_kantor');
     setUrutan(list.length + 1);
   };
 
@@ -78,6 +92,7 @@ export function PejabatPanel({ pegawaiList, onToast }: PejabatPanelProps) {
     setNamaPegawai(item.nama_pegawai);
     setNipPegawai(item.nip_pegawai);
     setNamaJabatan(item.nama_jabatan);
+    setKategori(item.kategori || 'pimpinan_kantor');
     setUrutan(item.urutan || 1);
   };
 
@@ -89,7 +104,7 @@ export function PejabatPanel({ pegawaiList, onToast }: PejabatPanelProps) {
       nama_pegawai: namaPegawai,
       nip_pegawai: nipPegawai,
       nama_jabatan: namaJabatan,
-      kategori: 'pejabat',
+      kategori,
       urutan,
     });
     setSaving(false);
@@ -166,6 +181,23 @@ export function PejabatPanel({ pegawaiList, onToast }: PejabatPanelProps) {
                 Batal Edit
               </button>
             )}
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-bold text-gray-700 uppercase mb-1">
+              Kategori Unit / Struktur *
+            </label>
+            <select
+              value={kategori}
+              onChange={(e) => setKategori(e.target.value)}
+              className="w-full border border-gray-300 rounded-xl px-3 py-2 text-xs bg-white font-semibold text-gray-900 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+            >
+              {KATEGORI_PEJABAT_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div>
@@ -280,6 +312,9 @@ export function PejabatPanel({ pegawaiList, onToast }: PejabatPanelProps) {
                   className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-emerald-50/30 transition"
                 >
                   <div className="min-w-0">
+                    <span className="inline-block px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold mb-1">
+                      {getKategoriBadge(item.kategori)}
+                    </span>
                     <p className="text-sm font-bold text-gray-900">
                       {item.nama_pegawai || '(Belum diisi nama)'}
                     </p>

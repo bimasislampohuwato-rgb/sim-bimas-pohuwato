@@ -803,53 +803,42 @@ export function useMasterData({
 
       setProcessing(true);
 
-      const fileExt = selectedLogoFile.name.split('.').pop() || 'png';
-      const filePath = `instansi/logo_bimas.${fileExt}`;
-
-      const { error: uploadError } = await supabase.storage
-        .from('media_sim')
-        .upload(filePath, selectedLogoFile, {
-          cacheControl: '3600',
-          upsert: true,
+      try {
+        const fd = new FormData();
+        fd.append('file', selectedLogoFile);
+        const res = await fetch('/api/admin/logo/upload', {
+          method: 'POST',
+          body: fd,
         });
+        const json = await res.json();
 
-      if (uploadError) {
-        onToast({
-          type: 'error',
-          title: 'Gagal Upload Logo',
-          message: uploadError.message,
-        });
         setProcessing(false);
-        return;
-      }
 
-      const { data: publicUrlData } = supabase.storage
-        .from('media_sim')
-        .getPublicUrl(filePath);
+        if (!res.ok || !json.success || !json.url) {
+          onToast({
+            type: 'error',
+            title: 'Gagal Menyimpan Logo',
+            message: json.error || 'Terjadi kesalahan saat mengunggah logo.',
+          });
+          return;
+        }
 
-      const finalLogoUrl = `${publicUrlData.publicUrl}?t=${Date.now()}`;
-
-      const { error } = await supabase
-        .from('app_settings')
-        .upsert({ key_name: 'logo_bimas_url', value_text: finalLogoUrl }, { onConflict: 'key_name' });
-
-      setProcessing(false);
-
-      if (error) {
-        onToast({
-          type: 'error',
-          title: 'Gagal Menyimpan Logo',
-          message: error.message,
-        });
-      } else {
+        const finalLogoUrl = json.url as string;
         setLogoUrl(finalLogoUrl);
+        setLogoPreviewUrl(finalLogoUrl);
         setSelectedLogoFile(null);
         onToast({
           type: 'success',
           title: 'Berhasil',
           message: 'Logo instansi berhasil diunggah dan diterapkan!',
         });
-        setTimeout(() => window.location.reload(), 1200);
+      } catch (err: any) {
+        setProcessing(false);
+        onToast({
+          type: 'error',
+          title: 'Gagal Upload Logo',
+          message: err?.message || 'Terjadi kesalahan jaringan.',
+        });
       }
     },
     [selectedLogoFile, onToast]
