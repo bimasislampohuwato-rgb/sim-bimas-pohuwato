@@ -113,7 +113,9 @@ interface KebimasislamanClientProps {
 
 export default function KebimasislamanClient({ initialData, initialError }: KebimasislamanClientProps) {
   const [activeMode, setActiveMode] = useState<string>('pegawai');
-  const [kuaKecamatanLock, setKuaKecamatanLock] = useState<string | null>(null);
+  const [kuaKecamatanLock, setKuaKecamatanLock] = useState<string | null>(
+    initialData?.kuaKecamatanLock || null
+  );
   const [activeSubMenu, setActiveSubMenu] = useState<MasjidSubMenuKey>('masjid');
 
   const [masjidList, setMasjidList] = useState<MasjidMushallaItem[]>(initialData?.masjidList || []);
@@ -183,8 +185,15 @@ export default function KebimasislamanClient({ initialData, initialError }: Kebi
         setActiveMode(savedMode);
         const savedKec =
           localStorage.getItem('kuaKecamatan') || localStorage.getItem('kua_wilayah') || '';
-        if (savedMode === 'admin_kua' && savedKec.trim()) {
-          setKuaKecamatanLock(savedKec.trim());
+        const cleanedSavedKec = savedKec
+          .replace(/^kua\s+/i, '')
+          .replace(/^kecamatan\s+/i, '')
+          .replace(/^kec\.\s*/i, '')
+          .trim();
+        if (initialData?.kuaKecamatanLock) {
+          setKuaKecamatanLock(initialData.kuaKecamatanLock);
+        } else if (savedMode === 'admin_kua' && cleanedSavedKec) {
+          setKuaKecamatanLock(cleanedSavedKec);
         } else {
           setKuaKecamatanLock(null);
         }
@@ -230,6 +239,9 @@ export default function KebimasislamanClient({ initialData, initialError }: Kebi
         setKiblatMap(result.data.kiblatMap || {});
         setKecamatanMaster(result.data.kecamatanMaster || []);
         setPejabatUtamaList(result.data.pejabatUtamaList || []);
+        if (result.data.kuaKecamatanLock) {
+          setKuaKecamatanLock(result.data.kuaKecamatanLock);
+        }
       }
     } catch (err: any) {
       triggerToast('error', 'Gagal Memuat Data', err?.message || 'Terjadi kesalahan saat memuat data.');
@@ -629,16 +641,6 @@ export default function KebimasislamanClient({ initialData, initialError }: Kebi
                 <span className="inline-flex items-center px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900">
                   Wilayah: <strong className="ml-1">{kuaKecamatanLock}</strong>
                 </span>
-              )}
-              {activeMode === 'admin_kua' && (
-                <button
-                  type="button"
-                  onClick={openProfilKuaModal}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition shadow-2xs"
-                >
-                  <span>🏛️</span>
-                  <span>Edit Profil KUA</span>
-                </button>
               )}
             </div>
           </div>

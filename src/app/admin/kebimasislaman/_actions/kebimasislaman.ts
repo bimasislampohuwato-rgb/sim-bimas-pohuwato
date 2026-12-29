@@ -88,6 +88,7 @@ export interface KebimasislamanData {
   kiblatMap: Record<string, KiblatDataItem>;
   kecamatanMaster: string[];
   pejabatUtamaList: PejabatUtamaItem[];
+  kuaKecamatanLock?: string | null;
 }
 
 function detectJenis(
@@ -240,13 +241,20 @@ export async function getKebimasislamanData(): Promise<{ data: KebimasislamanDat
       }
     });
 
+    const matchedKecName =
+      isKuaOnly && kuaKecNorm
+        ? kecamatanMaster.find((k) => k.toLowerCase().includes(kuaKecNorm)) ||
+          kuaKecNorm.charAt(0).toUpperCase() + kuaKecNorm.slice(1)
+        : null;
+
     return {
       data: {
         masjidList,
         sdmMap,
         kiblatMap,
-        kecamatanMaster,
+        kecamatanMaster: matchedKecName ? [matchedKecName] : kecamatanMaster,
         pejabatUtamaList,
+        kuaKecamatanLock: matchedKecName,
       },
       error: null,
     };
