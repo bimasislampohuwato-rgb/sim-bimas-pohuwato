@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireApiAdminBimas } from '@/lib/auth/api-auth';
+import { requireApiAdmin } from '@/lib/auth/api-auth';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 
 const BUCKET_NAME = 'layanan-simas';
@@ -34,7 +34,7 @@ function sanitizeFileName(name: string): string {
 }
 
 export async function POST(req: NextRequest) {
-  const auth = await requireApiAdminBimas();
+  const auth = await requireApiAdmin();
   if ('response' in auth) return auth.response;
 
   try {

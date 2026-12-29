@@ -178,7 +178,7 @@ export default function LayananSimasClient({
           <div className="bg-gradient-to-r from-[#064e3b] via-[#065f46] to-[#047857] rounded-2xl p-5 sm:p-6 text-white shadow-lg flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div>
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 text-[10px] font-bold uppercase tracking-wider text-emerald-100 mb-2">
-                Masjid & Mushalla • Khusus Admin Bimas
+                Masjid & Mushalla • Admin Bimas & Admin KUA
               </span>
               <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight">
                 Surat Keterangan Terdaftar & Rekomendasi (SIMAS)

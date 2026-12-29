@@ -2,7 +2,7 @@
 
 import { createClient } from '@/lib/supabase/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { requireServerAdmin } from '@/lib/auth/api-auth';
+import { getApiUser, requireServerAdmin } from '@/lib/auth/api-auth';
 import { revalidatePath } from 'next/cache';
 
 export interface MasjidMushallaItem {
@@ -124,6 +124,14 @@ function parseNumberOrNull(val: any): number | null {
 
 export async function getKebimasislamanData(): Promise<{ data: KebimasislamanData | null; error: string | null }> {
   const supabase = await createClient();
+  const apiUser = await getApiUser();
+  const isKuaOnly = Boolean(apiUser && !apiUser.isAdminBimas && apiUser.kuaWilayah);
+  const kuaKecNorm = String(apiUser?.kuaWilayah || '')
+    .toLowerCase()
+    .replace(/^kua\s+/i, '')
+    .replace(/^kecamatan\s+/i, '')
+    .replace(/^kec\.\s*/i, '')
+    .trim();
 
   try {
     const [kecRes, masjidRes, sdmRes, kiblatRes, pjRes] = await Promise.all([
@@ -148,16 +156,36 @@ export async function getKebimasislamanData(): Promise<{ data: KebimasislamanDat
 
     const pejabatUtamaList: PejabatUtamaItem[] = pjRes.data as PejabatUtamaItem[] || [];
 
-    const masjidList: MasjidMushallaItem[] = (masjidRes.data || []).map((m: any) => ({
+    const rawMasjidList: MasjidMushallaItem[] = (masjidRes.data || []).map((m: any) => ({
       ...m,
       jenis_lembaga: detectJenis(m.id_masjid_simas, m.id_baru_simas, m.jenis_lembaga),
       kecamatan: m.kecamatan ? String(m.kecamatan).trim() : null,
       tipologi: m.tipologi ? String(m.tipologi).trim() : null,
     }));
 
+    const masjidList: MasjidMushallaItem[] =
+      isKuaOnly && kuaKecNorm
+        ? rawMasjidList.filter((m) =>
+            String(m.kecamatan || '').toLowerCase().includes(kuaKecNorm)
+          )
+        : rawMasjidList;
+
+    const allowedMasjidKeys = new Set<string>();
+    if (isKuaOnly && kuaKecNorm) {
+      masjidList.forEach((m) => {
+        if (m.id) allowedMasjidKeys.add(m.id);
+        if (m.id_masjid_simas) allowedMasjidKeys.add(m.id_masjid_simas);
+        if (m.nama_masjid) allowedMasjidKeys.add(m.nama_masjid);
+      });
+    }
+
     const sdmMap: Record<string, SdmDataItem> = {};
     (sdmRes.data || []).forEach((row: any) => {
       const key = row.masjid_id || row.id_masjid_simas || row.nama_masjid;
+      if (isKuaOnly && kuaKecNorm) {
+        const kecMatch = String(row.kecamatan || '').toLowerCase().includes(kuaKecNorm);
+        if (!kecMatch && !allowedMasjidKeys.has(key)) return;
+      }
       if (key) {
         sdmMap[key] = {
           ...row,
@@ -179,6 +207,10 @@ export async function getKebimasislamanData(): Promise<{ data: KebimasislamanDat
     const kiblatMap: Record<string, KiblatDataItem> = {};
     (kiblatRes.data || []).forEach((row: any) => {
       const key = row.masjid_id || row.id_masjid_simas || row.nama_masjid;
+      if (isKuaOnly && kuaKecNorm) {
+        const kecMatch = String(row.kecamatan || '').toLowerCase().includes(kuaKecNorm);
+        if (!kecMatch && !allowedMasjidKeys.has(key)) return;
+      }
       if (key) {
         kiblatMap[key] = {
           ...row,

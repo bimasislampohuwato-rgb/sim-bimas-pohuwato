@@ -82,19 +82,17 @@ export function KebimasislamanMenu({
             );
           })}
 
-          {canManageBimasOnly && (
-            <Link
-              href="/admin/kebimasislaman/layanan-simas"
-              onClick={() => onItemClick?.()}
-              className={`block px-2.5 py-1.5 rounded-lg text-[11px] transition ${
-                isLayananSimasRoute
-                  ? 'bg-emerald-600 text-white font-bold shadow-sm'
-                  : 'text-emerald-300/80 hover:bg-emerald-800/40 hover:text-white'
-              }`}
-            >
-              ◦ Surat Keterangan & Rekomendasi
-            </Link>
-          )}
+          <Link
+            href="/admin/kebimasislaman/layanan-simas"
+            onClick={() => onItemClick?.()}
+            className={`block px-2.5 py-1.5 rounded-lg text-[11px] transition ${
+              isLayananSimasRoute
+                ? 'bg-emerald-600 text-white font-bold shadow-sm'
+                : 'text-emerald-300/80 hover:bg-emerald-800/40 hover:text-white'
+            }`}
+          >
+            ◦ Surat Keterangan & Rekomendasi
+          </Link>
         </div>
       )}
 

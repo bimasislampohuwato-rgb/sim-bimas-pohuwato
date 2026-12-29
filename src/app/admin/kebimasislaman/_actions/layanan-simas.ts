@@ -2,8 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { createClient } from '@/lib/supabase/server';
-import { requireServerAdminBimas } from '@/lib/auth/api-auth';
+import { requireServerAdmin } from '@/lib/auth/api-auth';
 import {
   DEFAULT_KOP_STYLE,
   normalizeKopStyle,
@@ -113,16 +112,26 @@ function buildProfilKantorItem(
   };
 }
 
+function extractKecamatanName(kuaWilayah: string | null | undefined): string {
+  return String(kuaWilayah || '')
+    .toLowerCase()
+    .replace(/^kua\s+/i, '')
+    .replace(/^kecamatan\s+/i, '')
+    .replace(/^kec\.\s*/i, '')
+    .trim();
+}
+
 export async function getLayananSimasPageData(): Promise<{
   data: LayananSimasPageData | null;
   error: string | null;
 }> {
-  const auth = await requireServerAdminBimas();
+  const auth = await requireServerAdmin();
   if ('error' in auth) {
     return { data: null, error: auth.error };
   }
 
-  const supabase = await createClient();
+  const isKuaOnly = !auth.user.isAdminBimas && Boolean(auth.user.kuaWilayah);
+  const kuaKecNorm = extractKecamatanName(auth.user.kuaWilayah);
 
   try {
     const [
@@ -140,27 +149,27 @@ export async function getLayananSimasPageData(): Promise<{
         .select('*')
         .order('tanggal_surat_keluar', { ascending: false, nullsFirst: false })
         .order('created_at', { ascending: false }),
-      supabase
+      supabaseAdmin
         .from('masjid_mushalla')
         .select('id, id_masjid_simas, id_baru_simas, nama_masjid, jenis_lembaga, tipologi, kecamatan, alamat')
         .order('nama_masjid', { ascending: true }),
-      supabase.from('pejabat_utama').select('*').order('urutan', { ascending: true }),
+      supabaseAdmin.from('pejabat_utama').select('*').order('urutan', { ascending: true }),
       supabaseAdmin
         .from('rohaniwan_pejabat')
         .select('id, kategori, nama_lengkap, nip, jabatan, is_default, is_active')
         .eq('is_active', true)
         .order('is_default', { ascending: false }),
-      supabase.from('profil_kantor').select('*').order('jenis_unit', { ascending: true }).limit(100),
-      supabase
+      supabaseAdmin.from('profil_kantor').select('*').order('jenis_unit', { ascending: true }).limit(100),
+      supabaseAdmin
         .from('app_settings')
         .select('value_text')
         .eq('key_name', 'logo_bimas_url')
         .maybeSingle(),
-      supabase
+      supabaseAdmin
         .from('app_settings')
         .select('key_name, value_text')
         .like('key_name', 'kop_style_%'),
-      supabase
+      supabaseAdmin
         .from('profiles')
         .select('nama_lengkap, nip')
         .eq('id', auth.user.id)
@@ -313,15 +322,48 @@ export async function getLayananSimasPageData(): Promise<{
       }
     }
 
+    // Scoping level akun: Admin KUA hanya melihat data & unit KUA miliknya
+    const allItems = needsMigration ? [] : (itemsRes.data || []).map(normalizeRow);
+    const scopedMasjidOptions = isKuaOnly && kuaKecNorm
+      ? masjidOptions.filter((m) => (m.kecamatan || '').toLowerCase().includes(kuaKecNorm))
+      : masjidOptions;
+    const scopedProfilList = isKuaOnly && kuaKecNorm
+      ? profilKantorList.filter(
+          (p) =>
+            p.jenis_unit === 'kua' &&
+            (p.nama_kantor.toLowerCase().includes(kuaKecNorm) ||
+              p.unit_key.toLowerCase().includes(kuaKecNorm))
+        )
+      : profilKantorList;
+    const effectiveProfilList =
+      scopedProfilList.length > 0 ? scopedProfilList : [profilKantor];
+    const effectiveDefaultProfil = effectiveProfilList[0] || profilKantor;
+    const scopedItems = isKuaOnly && kuaKecNorm
+      ? allItems.filter(
+          (it) =>
+            (it.kecamatan || '').toLowerCase().includes(kuaKecNorm) ||
+            (it.unit_key_penerbit || '').toLowerCase().includes(kuaKecNorm)
+        )
+      : allItems;
+
     return {
       data: {
-        items: needsMigration ? [] : (itemsRes.data || []).map(normalizeRow),
-        masjidOptions,
+        items: scopedItems,
+        masjidOptions: scopedMasjidOptions,
         pejabatOptions,
-        profilKantorList,
+        profilKantorList: effectiveProfilList,
         kasiBimas,
-        kepalaKantor,
-        profilKantor,
+        kepalaKantor:
+          isKuaOnly && effectiveDefaultProfil.jenis_unit === 'kua'
+            ? {
+                nama: effectiveDefaultProfil.nama_pimpinan || '',
+                nip: effectiveDefaultProfil.nip_pimpinan || '',
+                jabatan:
+                  effectiveDefaultProfil.pimpinan ||
+                  `Kepala ${effectiveDefaultProfil.nama_kantor}`,
+              }
+            : kepalaKantor,
+        profilKantor: effectiveDefaultProfil,
         currentUser: {
           nama: String(userProfRes.data?.nama_lengkap || '').trim(),
           nip: String(userProfRes.data?.nip || '').trim(),
@@ -377,7 +419,7 @@ export async function saveLayananSimasItem(input: SaveLayananSimasInput): Promis
   data: LayananSuratSimasItem | null;
   error: string | null;
 }> {
-  const auth = await requireServerAdminBimas();
+  const auth = await requireServerAdmin();
   if ('error' in auth) return { success: false, data: null, error: auth.error };
 
   if (!input.nama_masjid?.trim()) {
@@ -422,23 +464,35 @@ export async function saveLayananSimasItem(input: SaveLayananSimasInput): Promis
   };
 
   try {
-    const res =
+    const runSave = async (dataPayload: Record<string, any>) =>
       input.id && input.id.trim()
         ? await supabaseAdmin
             .from('layanan_surat_simas')
-            .update(payload)
+            .update(dataPayload)
             .eq('id', input.id)
             .select('*')
             .single()
         : await supabaseAdmin
             .from('layanan_surat_simas')
             .insert({
-              ...payload,
+              ...dataPayload,
               created_by: auth.user.id,
               created_at: new Date().toISOString(),
             })
             .select('*')
             .single();
+
+    let res = await runSave(payload);
+
+    // Fallback aman jika kolom v2 (unit_key_penerbit) belum ditambahkan via SQL Editor
+    if (
+      res.error &&
+      String(res.error.message || '').toLowerCase().includes('unit_key_penerbit')
+    ) {
+      const { unit_key_penerbit: _omit, ...payloadWithoutUnit } = payload;
+      void _omit;
+      res = await runSave(payloadWithoutUnit);
+    }
 
     if (res.error) {
       if (isMissingTableError(res.error, 'layanan_surat_simas')) {
@@ -467,7 +521,7 @@ export async function deleteLayananSimasItem(id: string): Promise<{
   success: boolean;
   error: string | null;
 }> {
-  const auth = await requireServerAdminBimas();
+  const auth = await requireServerAdmin();
   if ('error' in auth) return { success: false, error: auth.error };
 
   try {
