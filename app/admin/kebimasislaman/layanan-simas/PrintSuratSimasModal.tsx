@@ -1,11 +1,13 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import QRCode from 'qrcode';
 import { X, Printer, FileText, ClipboardList } from 'lucide-react';
 import { formatTanggalIndo } from '@/lib/rohaniwan/types';
 import {
   DEFAULT_KOP_STYLE,
   DEFAULT_PERUNTUKAN_REKOMENDASI,
+  buildSimasProfileUrl,
   formatJabatanWithStatus,
   getJenisSuratLabel,
   type KopLineStyle,
@@ -45,6 +47,7 @@ export default function PrintSuratSimasModal({
   const [kasiNama, setKasiNama] = useState('');
   const [kasiNip, setKasiNip] = useState('');
   const [kotaTanggal, setKotaTanggal] = useState('');
+  const [autoQrUrl, setAutoQrUrl] = useState<string | null>(null);
 
   useEffect(() => {
     if (!item) return;
@@ -55,9 +58,32 @@ export default function PrintSuratSimasModal({
     setKasiNip(item.kasi_nip || kasiBimas.nip || '');
     const tglBase = item.tanggal_surat_keluar || new Date().toISOString().slice(0, 10);
     setKotaTanggal(`Pohuwato, ${formatTanggalIndo(tglBase)}`);
+
+    const targetUrl = buildSimasProfileUrl(item.id_masjid_simas, item.jenis_lembaga);
+    if (targetUrl) {
+      let cancelled = false;
+      QRCode.toDataURL(targetUrl, {
+        width: 400,
+        margin: 1,
+        errorCorrectionLevel: 'M',
+        color: { dark: '#000000', light: '#ffffff' },
+      })
+        .then((url) => {
+          if (!cancelled) setAutoQrUrl(url);
+        })
+        .catch(() => {
+          if (!cancelled) setAutoQrUrl(null);
+        });
+      return () => {
+        cancelled = true;
+      };
+    }
+    setAutoQrUrl(null);
   }, [item, initialMode, kasiBimas, currentUser]);
 
   if (!item) return null;
+
+  const activeQrUrl = autoQrUrl || item.qr_simas_url || null;
 
   const isRekomendasi = item.jenis_surat === 'REKOMENDASI';
   const lembagaLabel = item.jenis_lembaga === 'MUSHALLA' ? 'Mushalla' : 'Masjid';
@@ -83,8 +109,8 @@ export default function PrintSuratSimasModal({
       ? `<img src="${escapeHtml(profilKantor.logo_url)}" alt="Logo" class="kop-logo" />`
       : '';
 
-    const qrHtml = item.qr_simas_url
-      ? `<div class="qr-box"><img src="${escapeHtml(item.qr_simas_url)}" alt="QR SIMAS" /></div>`
+    const qrHtml = activeQrUrl
+      ? `<div class="qr-box"><img src="${escapeHtml(activeQrUrl)}" alt="QR SIMAS" /></div>`
       : `<div class="qr-box"></div>`;
 
     const contentHtml =
@@ -201,8 +227,8 @@ export default function PrintSuratSimasModal({
     table.info td.lbl { width: 32%; }
     table.info td.sep { width: 3%; }
     .ttd-split { display: flex; justify-content: space-between; align-items: flex-start; margin-top: 34px; page-break-inside: avoid; }
-    .qr-box { width: 108px; flex-shrink: 0; padding-top: 8px; }
-    .qr-box img { width: 100px; height: 100px; object-fit: contain; }
+    .qr-box { width: 3.3cm; height: 3.3cm; flex-shrink: 0; padding-top: 4px; }
+    .qr-box img { width: 3.3cm; height: 3.3cm; object-fit: contain; display: block; }
     .ttd-right { width: 54%; line-height: 1.4; }
     .ttd-wrap { display: flex; justify-content: space-between; margin-top: 34px; page-break-inside: avoid; }
     .ttd-box { width: 45%; line-height: 1.4; }
@@ -473,12 +499,13 @@ export default function PrintSuratSimasModal({
                 </p>
 
                 <div className="flex justify-between items-start pt-8 text-xs">
-                  <div className="w-28 pt-2">
-                    {item.qr_simas_url && (
+                  <div className="shrink-0 pt-1">
+                    {activeQrUrl && (
                       <img
-                        src={item.qr_simas_url}
+                        src={activeQrUrl}
                         alt="QR Code SIMAS"
-                        className="w-24 h-24 object-contain"
+                        style={{ width: '3.3cm', height: '3.3cm' }}
+                        className="object-contain block"
                       />
                     )}
                   </div>

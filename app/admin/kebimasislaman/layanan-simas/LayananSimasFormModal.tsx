@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
+import QRCode from 'qrcode';
 import {
   X,
   Upload,
@@ -22,6 +23,7 @@ import {
   JENIS_SURAT_OPTIONS,
   STATUS_SURAT_OPTIONS,
   NOMOR_SURAT_KODE_BAKU,
+  buildSimasProfileUrl,
   extractNomorUrutFromSurat,
   formatJabatanWithStatus,
   formatNomorSuratSimas,
@@ -129,6 +131,32 @@ export default function LayananSimasFormModal({
     () => formatJabatanWithStatus(pejabatJabatan, statusPejabat),
     [pejabatJabatan, statusPejabat]
   );
+
+  const simasQrTargetUrl = useMemo(
+    () => buildSimasProfileUrl(idMasjidSimas, jenisLembaga),
+    [idMasjidSimas, jenisLembaga]
+  );
+
+  // Otomatis generate Barcode QR dari URL profil SIMAS saat ID / Jenis Lembaga berubah
+  useEffect(() => {
+    if (!open || !simasQrTargetUrl) return;
+    let cancelled = false;
+    QRCode.toDataURL(simasQrTargetUrl, {
+      width: 400,
+      margin: 1,
+      errorCorrectionLevel: 'M',
+      color: { dark: '#000000', light: '#ffffff' },
+    })
+      .then((dataUrl) => {
+        if (!cancelled) setQrSimasUrl(dataUrl);
+      })
+      .catch(() => {
+        // biarkan qrSimasUrl yang ada jika gagal generate
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, simasQrTargetUrl]);
 
   const filteredMasjid = useMemo(() => {
     const q = searchMasjid.trim().toLowerCase();
@@ -645,19 +673,23 @@ export default function LayananSimasFormModal({
                             className="w-28 h-28 object-contain"
                           />
                         </div>
-                        <div>
-                          <button
-                            type="button"
-                            onClick={() => setQrSimasUrl(null)}
-                            className="text-[10px] font-bold text-rose-600 hover:underline"
+                        <p className="text-[10px] font-semibold text-emerald-800">
+                          Ukuran cetak: 3,3 × 3,3 cm
+                        </p>
+                        {simasQrTargetUrl && (
+                          <a
+                            href={simasQrTargetUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="block text-[9px] text-blue-700 hover:underline break-all leading-tight"
                           >
-                            Hapus QR
-                          </button>
-                        </div>
+                            {simasQrTargetUrl}
+                          </a>
+                        )}
                       </>
                     ) : (
                       <div className="py-6 px-2 rounded-lg border border-dashed border-slate-300 bg-white text-[10px] text-slate-400">
-                        Otomatis muncul setelah upload PDF dari SIMAS
+                        Otomatis dibuat saat memilih Masjid/Mushalla atau mengisi Nomor ID SIMAS
                       </div>
                     )}
                   </div>

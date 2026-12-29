@@ -36,6 +36,18 @@ export const DEFAULT_KOP_STYLE: KopStyleConfig = {
 
 export const NOMOR_SURAT_KODE_BAKU = 'Kk.30.03/5-d/BA.00';
 
+export function buildSimasProfileUrl(
+  idMasjidSimas: string | null | undefined,
+  jenisLembaga?: 'MASJID' | 'MUSHALLA' | string | null
+): string {
+  const cleanId = String(idMasjidSimas || '').trim();
+  if (!cleanId) return '';
+  const isMushalla =
+    String(jenisLembaga || '').toUpperCase() === 'MUSHALLA' || cleanId.startsWith('02.');
+  const slug = isMushalla ? 'mushalla' : 'masjid';
+  return `https://simas.kemenag.go.id/profil/${slug}/${cleanId}`;
+}
+
 export function formatNomorSuratSimas(
   nomorUrut: string | null | undefined,
   tanggalSurat: string | null | undefined
