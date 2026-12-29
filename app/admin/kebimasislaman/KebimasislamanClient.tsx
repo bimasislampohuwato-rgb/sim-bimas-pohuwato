@@ -606,17 +606,28 @@ export default function KebimasislamanClient({ initialData, initialError }: Kebi
         )}
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 pb-24 md:pb-8 max-w-7xl w-full mx-auto space-y-5">
-          <div className="bg-white rounded-2xl border border-gray-200 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h1 className="text-lg sm:text-xl font-bold text-gray-900">Kebimasislaman</h1>
-              <p className="text-xs text-gray-500 mt-0.5">
-                Pengelolaan Data Masjid & Mushalla SIMAS, SDM Keagamaan, dan Kalibrasi Arah Kiblat
-              </p>
+          {/* Header Ringkas & Elegan */}
+          <div className="bg-white rounded-2xl border border-gray-200 px-5 py-4 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-xl shrink-0">
+                {activeSubMeta.icon}
+              </div>
+              <div className="min-w-0">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                  Data Kebimasislaman • Masjid &amp; Mushalla
+                </div>
+                <h1 className="text-base sm:text-lg font-bold text-gray-900 truncate">
+                  {activeSubMeta.title}
+                </h1>
+                <p className="text-xs text-gray-500 hidden sm:block truncate">
+                  {activeSubMeta.subtitle}
+                </p>
+              </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               {kuaKecamatanLock && (
                 <span className="inline-flex items-center px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900">
-                  Admin KUA: <strong>{kuaKecamatanLock}</strong>
+                  Wilayah: <strong className="ml-1">{kuaKecamatanLock}</strong>
                 </span>
               )}
               {activeMode === 'admin_kua' && (
@@ -632,54 +643,13 @@ export default function KebimasislamanClient({ initialData, initialError }: Kebi
             </div>
           </div>
 
-          {/* Navigasi Sub-Menu */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {SUBMENU_ITEMS.map((item) => {
-              const active = activeSubMenu === item.key;
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => selectSubMenu(item.key)}
-                  className={`text-left p-4 rounded-2xl border transition flex items-start gap-3.5 ${
-                    active
-                      ? 'bg-emerald-700 text-white border-emerald-700 shadow-md'
-                      : 'bg-white text-gray-900 border-gray-200 hover:border-emerald-300'
-                  }`}
-                >
-                  <span className="text-2xl leading-none">{item.icon}</span>
-                  <div className="min-w-0">
-                    <div className="font-bold text-sm">{item.title}</div>
-                    <div
-                      className={`text-xs mt-1 line-clamp-2 ${
-                        active ? 'text-emerald-100' : 'text-gray-500'
-                      }`}
-                    >
-                      {item.subtitle}
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Header Sub-Menu Aktif */}
-          <div className="bg-white rounded-2xl border border-gray-200 p-4 shadow-2xs">
-            <div className="flex items-center gap-2.5">
-              <span className="text-xl">{activeSubMeta.icon}</span>
-              <div>
-                <h2 className="text-base font-bold text-gray-900">{activeSubMeta.title}</h2>
-                <p className="text-xs text-gray-500">{activeSubMeta.subtitle}</p>
-              </div>
-            </div>
-          </div>
-
           {/* Konten Tab Aktif */}
           {activeSubMenu === 'masjid' && (
             <MasjidMushallaTab
               masjidList={masjidList}
               kecamatanOptions={kecamatanMaster}
               kuaKecamatanLock={kuaKecamatanLock}
+              canManage={!kuaKecamatanLock && (activeMode === 'super_admin' || activeMode === 'admin_bimas')}
               loading={loading}
               onRefresh={loadAllData}
               onNotify={triggerToast}

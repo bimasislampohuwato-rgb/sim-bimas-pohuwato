@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
+import { Eye, Pencil, Trash2, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase/client';
 import { useSystemSettings } from '@/components/providers/SystemSettingsProvider';
 
@@ -33,6 +34,7 @@ interface MasjidMushallaTabProps {
   masjidList: MasjidMushallaItem[];
   kecamatanOptions: string[];
   kuaKecamatanLock: string | null;
+  canManage?: boolean;
   loading: boolean;
   onRefresh: () => Promise<void> | void;
   onNotify: (type: 'success' | 'error', title: string, message: string) => void;
@@ -81,6 +83,7 @@ export default function MasjidMushallaTab({
   masjidList,
   kecamatanOptions,
   kuaKecamatanLock,
+  canManage = false,
   loading,
   onRefresh,
   onNotify,
@@ -113,6 +116,7 @@ export default function MasjidMushallaTab({
 
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; nama: string } | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [detailItem, setDetailItem] = useState<MasjidMushallaItem | null>(null);
 
   const scopedList = useMemo(() => {
     if (!kuaKecamatanLock) return masjidList;
@@ -288,24 +292,26 @@ export default function MasjidMushallaTab({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {settings.showImportExcel && (
+      {canManage && (
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {settings.showImportExcel && (
+            <button
+              type="button"
+              onClick={onOpenImportMasjid}
+              className="px-3.5 py-2 rounded-xl border border-gray-300 bg-white hover:bg-gray-50 text-gray-800 text-xs font-semibold transition"
+            >
+              Import Excel SIMAS
+            </button>
+          )}
           <button
             type="button"
-            onClick={onOpenImportMasjid}
-            className="px-3.5 py-2 rounded-xl border border-gray-300 bg-white hover:bg-gray-50 text-gray-800 text-xs font-semibold transition"
+            onClick={openCreateModal}
+            className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition"
           >
-            Import Excel SIMAS
+            + Tambah Masjid / Mushalla
           </button>
-        )}
-        <button
-          type="button"
-          onClick={openCreateModal}
-          className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition"
-        >
-          + Tambah Masjid / Mushalla
-        </button>
-      </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="bg-white rounded-xl border border-gray-200 p-3.5 shadow-2xs">
@@ -355,14 +361,20 @@ export default function MasjidMushallaTab({
               value={activeKecamatanFilter}
               disabled={Boolean(kuaKecamatanLock)}
               onChange={(e) => setFilterKecamatan(e.target.value)}
-              className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs font-semibold text-gray-800 disabled:bg-gray-100"
+              className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs font-semibold text-gray-800 disabled:bg-gray-100 disabled:text-gray-700"
             >
-              {!kuaKecamatanLock && <option value="ALL">Semua Kecamatan</option>}
-              {kecamatanOptions.map((kec) => (
-                <option key={kec} value={kec}>
-                  {kec}
-                </option>
-              ))}
+              {kuaKecamatanLock ? (
+                <option value={kuaKecamatanLock}>{kuaKecamatanLock}</option>
+              ) : (
+                <>
+                  <option value="ALL">Semua Kecamatan</option>
+                  {kecamatanOptions.map((kec) => (
+                    <option key={kec} value={kec}>
+                      {kec}
+                    </option>
+                  ))}
+                </>
+              )}
             </select>
           </div>
           <div className="lg:col-span-3">
@@ -424,21 +436,38 @@ export default function MasjidMushallaTab({
                       </div>
                     </div>
 
-                    <div className="flex gap-2">
+                    <div className="flex items-center justify-end gap-1.5">
                       <button
                         type="button"
-                        onClick={() => openEditModal(m)}
-                        className="flex-1 py-2 px-3 rounded-xl bg-emerald-600 text-white text-xs font-bold"
+                        onClick={() => setDetailItem(m)}
+                        className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition"
+                        title="Lihat Detail"
+                        aria-label="Lihat Detail"
                       >
-                        Edit
+                        <Eye className="w-4 h-4" />
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => setDeleteTarget({ id: m.id, nama: m.nama_masjid })}
-                        className="py-2 px-3 rounded-xl bg-red-50 text-red-700 border border-red-200 text-xs font-semibold"
-                      >
-                        Hapus
-                      </button>
+                      {canManage && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(m)}
+                            className="p-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition"
+                            title="Edit"
+                            aria-label="Edit"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget({ id: m.id, nama: m.nama_masjid })}
+                            className="p-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 transition"
+                            title="Hapus"
+                            aria-label="Hapus"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </>
+                      )}
                     </div>
                   </div>
                 );
@@ -479,21 +508,40 @@ export default function MasjidMushallaTab({
                             Tanah: {m.status_tanah || '-'} • Thn: {m.tahun_berdiri || '-'}
                           </div>
                         </td>
-                        <td className="px-5 py-3.5 text-right whitespace-nowrap space-x-1.5">
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(m)}
-                            className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold"
-                          >
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDeleteTarget({ id: m.id, nama: m.nama_masjid })}
-                            className="px-3 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-semibold"
-                          >
-                            Hapus
-                          </button>
+                        <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setDetailItem(m)}
+                              className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition"
+                              title="Lihat Detail"
+                              aria-label="Lihat Detail"
+                            >
+                              <Eye className="w-4 h-4" />
+                            </button>
+                            {canManage && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => openEditModal(m)}
+                                  className="p-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition"
+                                  title="Edit"
+                                  aria-label="Edit"
+                                >
+                                  <Pencil className="w-4 h-4" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setDeleteTarget({ id: m.id, nama: m.nama_masjid })}
+                                  className="p-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 transition"
+                                  title="Hapus"
+                                  aria-label="Hapus"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     );
@@ -735,6 +783,90 @@ export default function MasjidMushallaTab({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {detailItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden border border-gray-200">
+            <div className="px-5 py-4 bg-gradient-to-r from-[#064e3b] to-[#065f46] text-white flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-100">
+                  Detail {detectJenisLembaga(detailItem) === 'MUSHALLA' ? 'Mushalla' : 'Masjid'} SIMAS
+                </div>
+                <h3 className="text-base font-bold truncate">{detailItem.nama_masjid}</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailItem(null)}
+                className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0"
+                aria-label="Tutup"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 text-xs space-y-2.5 text-gray-700">
+              <div className="grid grid-cols-3 gap-2">
+                <span className="font-bold text-gray-500">ID SIMAS</span>
+                <span className="col-span-2 font-mono font-semibold text-gray-900">
+                  {detailItem.id_masjid_simas || '-'}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <span className="font-bold text-gray-500">ID Baru SIMAS</span>
+                <span className="col-span-2 font-mono text-gray-900">
+                  {detailItem.id_baru_simas || '-'}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <span className="font-bold text-gray-500">Tipologi</span>
+                <span className="col-span-2 text-gray-900">{detailItem.tipologi || '-'}</span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <span className="font-bold text-gray-500">Kecamatan</span>
+                <span className="col-span-2 text-gray-900">{detailItem.kecamatan || '-'}</span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <span className="font-bold text-gray-500">Alamat</span>
+                <span className="col-span-2 text-gray-900">{detailItem.alamat || '-'}</span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <span className="font-bold text-gray-500">Status Tanah</span>
+                <span className="col-span-2 text-gray-900">{detailItem.status_tanah || '-'}</span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <span className="font-bold text-gray-500">Tahun Berdiri</span>
+                <span className="col-span-2 text-gray-900">{detailItem.tahun_berdiri || '-'}</span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <span className="font-bold text-gray-500">Luas Tanah / Bangunan</span>
+                <span className="col-span-2 text-gray-900">
+                  {detailItem.luas_tanah || '-'} m² / {detailItem.luas_bangunan || '-'} m²
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <span className="font-bold text-gray-500">Telepon / Email</span>
+                <span className="col-span-2 text-gray-900">
+                  {detailItem.telepon || '-'} / {detailItem.email || '-'}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <span className="font-bold text-gray-500">Koordinat</span>
+                <span className="col-span-2 font-mono text-gray-900">
+                  {detailItem.latitude_simas ?? '-'}, {detailItem.longitude_simas ?? '-'}
+                </span>
+              </div>
+            </div>
+            <div className="px-5 py-3 bg-gray-50 border-t border-gray-200 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setDetailItem(null)}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+              >
+                Tutup
+              </button>
+            </div>
           </div>
         </div>
       )}
