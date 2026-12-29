@@ -30,6 +30,7 @@ import {
   type LayananSuratSimasItem,
   type MasjidPickerItem,
   type PejabatTtdOption,
+  type ProfilKantorSimas,
   type StatusPejabatTtd,
   type StatusSuratSimas,
 } from '@/lib/layanan-simas/types';
@@ -42,6 +43,7 @@ interface LayananSimasFormModalProps {
   editItem: LayananSuratSimasItem | null;
   masjidOptions: MasjidPickerItem[];
   pejabatOptions: PejabatTtdOption[];
+  profilKantorList: ProfilKantorSimas[];
   kepalaKantor: { nama: string; nip: string; jabatan: string };
   kasiBimas: { nama: string; nip: string; jabatan: string };
   currentUser: { nama: string; nip: string };
@@ -74,6 +76,7 @@ export default function LayananSimasFormModal({
   editItem,
   masjidOptions,
   pejabatOptions,
+  profilKantorList,
   kepalaKantor,
   kasiBimas,
   currentUser,
@@ -106,6 +109,7 @@ export default function LayananSimasFormModal({
   const [manualNomorMode, setManualNomorMode] = useState(false);
   const [nomorSuratManual, setNomorSuratManual] = useState('');
   const [tanggalSurat, setTanggalSurat] = useState('');
+  const [unitKeyPenerbit, setUnitKeyPenerbit] = useState('kantor_kemenag_pohuwato');
   const [statusPejabat, setStatusPejabat] = useState<StatusPejabatTtd>('Definitif');
   const [pejabatNama, setPejabatNama] = useState('');
   const [pejabatNip, setPejabatNip] = useState('');
@@ -130,6 +134,25 @@ export default function LayananSimasFormModal({
     () => formatJabatanWithStatus(pejabatJabatan, statusPejabat),
     [pejabatJabatan, statusPejabat]
   );
+
+  const selectedUnitProfil = useMemo(
+    () =>
+      profilKantorList.find((u) => u.unit_key === unitKeyPenerbit) ||
+      profilKantorList[0] ||
+      null,
+    [profilKantorList, unitKeyPenerbit]
+  );
+
+  const filteredPejabatOptions = useMemo(() => {
+    const isKua = selectedUnitProfil?.jenis_unit === 'kua';
+    if (isKua) {
+      // Utamakan pimpinan KUA tersebut, lalu tetap sertakan pejabat lain sebagai alternatif
+      const kuaMatch = pejabatOptions.filter((p) => p.unit_key === unitKeyPenerbit);
+      const others = pejabatOptions.filter((p) => !p.unit_key);
+      return [...kuaMatch, ...others];
+    }
+    return pejabatOptions.filter((p) => !p.unit_key);
+  }, [pejabatOptions, selectedUnitProfil, unitKeyPenerbit]);
 
   const simasQrTargetUrl = useMemo(
     () => buildSimasProfileUrl(idMasjidSimas, jenisLembaga),
@@ -200,6 +223,9 @@ export default function LayananSimasFormModal({
       }
 
       setTanggalSurat(editItem.tanggal_surat_keluar || today);
+      setUnitKeyPenerbit(
+        editItem.unit_key_penerbit || profilKantorList[0]?.unit_key || 'kantor_kemenag_pohuwato'
+      );
       setStatusPejabat(editItem.status_pejabat || 'Definitif');
       setPejabatNama(editItem.pejabat_nama || kepalaKantor.nama || '');
       setPejabatNip(editItem.pejabat_nip || kepalaKantor.nip || '');
@@ -227,6 +253,7 @@ export default function LayananSimasFormModal({
       setNomorUrut('');
       setNomorSuratManual('');
       setTanggalSurat(today);
+      setUnitKeyPenerbit(profilKantorList[0]?.unit_key || 'kantor_kemenag_pohuwato');
       setStatusPejabat('Definitif');
       setPejabatNama(kepalaKantor.nama || '');
       setPejabatNip(kepalaKantor.nip || '');
@@ -365,6 +392,7 @@ export default function LayananSimasFormModal({
       pejabat_nip: pejabatNip,
       pejabat_jabatan: effectiveJabatan || pejabatJabatan,
       status_pejabat: statusPejabat,
+      unit_key_penerbit: unitKeyPenerbit || null,
       peruntukan_rekomendasi: jenisSurat === 'REKOMENDASI' ? peruntukan : null,
       file_final_url: fileFinalUrl,
       file_final_name: fileFinalName,
@@ -681,6 +709,45 @@ export default function LayananSimasFormModal({
 
             {step === 2 && (
               <div className="space-y-4">
+                {/* Kantor Penerbit Surat */}
+                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                  <label className="block text-xs font-bold text-slate-800">
+                    Kantor Penerbit Surat (Menentukan KOP & Daftar Pejabat TTD)
+                  </label>
+                  <select
+                    value={unitKeyPenerbit}
+                    onChange={(e) => {
+                      const nextKey = e.target.value;
+                      setUnitKeyPenerbit(nextKey);
+                      const nextUnit = profilKantorList.find((u) => u.unit_key === nextKey);
+                      if (nextUnit) {
+                        if (nextUnit.jenis_unit === 'kua') {
+                          setPejabatNama(nextUnit.nama_pimpinan || '');
+                          setPejabatNip(nextUnit.nip_pimpinan || '');
+                          setPejabatJabatan(
+                            nextUnit.pimpinan || `Kepala ${nextUnit.nama_kantor}`
+                          );
+                        } else {
+                          setPejabatNama(kepalaKantor.nama || nextUnit.nama_pimpinan || '');
+                          setPejabatNip(kepalaKantor.nip || nextUnit.nip_pimpinan || '');
+                          setPejabatJabatan(
+                            kepalaKantor.jabatan ||
+                              nextUnit.pimpinan ||
+                              'Kepala Kantor Kementerian Agama Kabupaten Pohuwato'
+                          );
+                        }
+                      }
+                    }}
+                    className="w-full rounded-xl border border-emerald-300 bg-white px-3 py-2.5 text-sm font-semibold text-emerald-950 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  >
+                    {profilKantorList.map((u) => (
+                      <option key={u.unit_key} value={u.unit_key}>
+                        {u.jenis_unit === 'kua' ? `[KUA] ${u.nama_kantor}` : `[Kantor Induk] ${u.nama_kantor}`}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
                 {/* Format Nomor Surat Keluar Otomatis */}
                 <div className="p-4 rounded-xl bg-emerald-50/50 border border-emerald-200 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -763,11 +830,11 @@ export default function LayananSimasFormModal({
                     <p className="text-xs font-bold text-slate-800">
                       Pejabat Penandatangan (TTD)
                     </p>
-                    {pejabatOptions.length > 0 && (
+                    {filteredPejabatOptions.length > 0 && (
                       <select
                         defaultValue=""
                         onChange={(e) => {
-                          const picked = pejabatOptions.find((p) => p.id === e.target.value);
+                          const picked = filteredPejabatOptions.find((p) => p.id === e.target.value);
                           if (picked) {
                             setPejabatNama(picked.nama);
                             setPejabatNip(picked.nip);
@@ -778,8 +845,8 @@ export default function LayananSimasFormModal({
                         }}
                         className="rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-900"
                       >
-                        <option value="">— Pilih dari Daftar Para Pejabat —</option>
-                        {pejabatOptions.map((opt) => (
+                        <option value="">— Pilih dari Daftar Pejabat {selectedUnitProfil?.jenis_unit === 'kua' ? 'KUA' : 'Kantor'} —</option>
+                        {filteredPejabatOptions.map((opt) => (
                           <option key={opt.id} value={opt.id}>
                             {opt.label}
                           </option>

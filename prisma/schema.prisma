@@ -846,6 +846,7 @@ model layanan_surat_simas {
   pejabat_nip            String?
   pejabat_jabatan        String?
   status_pejabat         String    @default("Definitif")
+  unit_key_penerbit      String?
   qr_simas_url           String?
   peruntukan_rekomendasi String?
   file_final_url         String?

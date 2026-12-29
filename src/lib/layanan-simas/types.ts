@@ -127,6 +127,7 @@ export interface LayananSuratSimasItem {
   pejabat_nip: string | null;
   pejabat_jabatan: string | null;
   status_pejabat?: StatusPejabatTtd;
+  unit_key_penerbit?: string | null;
   qr_simas_url?: string | null;
   peruntukan_rekomendasi: string | null;
   file_final_url: string | null;
@@ -158,9 +159,12 @@ export interface PejabatTtdOption {
   nama: string;
   nip: string;
   jabatan: string;
+  unit_key?: string; // 'kantor_kemenag_pohuwato' atau unit_key KUA
 }
 
 export interface ProfilKantorSimas {
+  unit_key: string;
+  jenis_unit: 'kantor_kemenag' | 'kua' | 'unit_lain';
   nama_kantor: string;
   alamat: string;
   kop_baris_1: string;
@@ -168,6 +172,9 @@ export interface ProfilKantorSimas {
   kop_baris_3: string;
   kop_baris_4: string;
   logo_url: string;
+  pimpinan?: string;
+  nama_pimpinan?: string;
+  nip_pimpinan?: string;
   kop_style?: KopStyleConfig;
 }
 
@@ -175,6 +182,7 @@ export interface LayananSimasPageData {
   items: LayananSuratSimasItem[];
   masjidOptions: MasjidPickerItem[];
   pejabatOptions: PejabatTtdOption[];
+  profilKantorList: ProfilKantorSimas[];
   kasiBimas: { nama: string; nip: string; jabatan: string };
   kepalaKantor: { nama: string; nip: string; jabatan: string };
   profilKantor: ProfilKantorSimas;

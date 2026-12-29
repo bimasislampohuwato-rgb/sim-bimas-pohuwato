@@ -65,6 +65,7 @@ function normalizeRow(row: any): LayananSuratSimasItem {
     pejabat_nip: row.pejabat_nip || null,
     pejabat_jabatan: row.pejabat_jabatan || null,
     status_pejabat: statusPejabat,
+    unit_key_penerbit: row.unit_key_penerbit || null,
     qr_simas_url: row.qr_simas_url || null,
     peruntukan_rekomendasi: row.peruntukan_rekomendasi || null,
     file_final_url: row.file_final_url || null,
@@ -81,33 +82,34 @@ function normalizeRow(row: any): LayananSuratSimasItem {
   };
 }
 
-function buildProfilKantorKop(
-  pkRows: any[],
+function buildProfilKantorItem(
+  row: any,
   logoUrl: string,
-  kopStyle: KopStyleConfig
+  kopStyleMap: Record<string, KopStyleConfig>
 ): ProfilKantorSimas {
-  const kantorUtama =
-    pkRows.find((r) => r.jenis_unit === 'kantor_kemenag') ||
-    pkRows.find((r) => String(r.nama_kantor || '').toLowerCase().includes('kemenag')) ||
-    pkRows[0];
-
+  const unitKey = String(row.unit_key || 'kantor_kemenag_pohuwato');
+  const jenisUnit: 'kantor_kemenag' | 'kua' | 'unit_lain' =
+    row.jenis_unit === 'kua'
+      ? 'kua'
+      : row.jenis_unit === 'kantor_kemenag'
+        ? 'kantor_kemenag'
+        : 'unit_lain';
   return {
-    nama_kantor:
-      kantorUtama?.nama_kantor || 'Kantor Kementerian Agama Kabupaten Pohuwato',
-    alamat:
-      kantorUtama?.alamat || 'Jl. Trans Sulawesi, Kec. Marisa, Kab. Pohuwato',
-    kop_baris_1:
-      kantorUtama?.kop_baris_1 || 'KEMENTERIAN AGAMA REPUBLIK INDONESIA',
-    kop_baris_2:
-      kantorUtama?.kop_baris_2 || 'KANTOR KEMENTERIAN AGAMA KABUPATEN POHUWATO',
-    kop_baris_3:
-      kantorUtama?.kop_baris_3 || 'SEKSI BIMBINGAN MASYARAKAT ISLAM',
-    kop_baris_4:
-      kantorUtama?.kop_baris_4 ||
-      kantorUtama?.alamat ||
-      'Jl. Trans Sulawesi, Kec. Marisa, Kabupaten Pohuwato, Gorontalo',
+    unit_key: unitKey,
+    jenis_unit: jenisUnit,
+    nama_kantor: String(row.nama_kantor || 'Kantor Kementerian Agama Kabupaten Pohuwato'),
+    alamat: String(row.alamat || ''),
+    kop_baris_1: String(row.kop_baris_1 || 'KEMENTERIAN AGAMA REPUBLIK INDONESIA'),
+    kop_baris_2: String(
+      row.kop_baris_2 || 'KANTOR KEMENTERIAN AGAMA KABUPATEN POHUWATO'
+    ),
+    kop_baris_3: String(row.kop_baris_3 || ''),
+    kop_baris_4: String(row.kop_baris_4 || row.alamat || ''),
     logo_url: logoUrl,
-    kop_style: kopStyle,
+    pimpinan: String(row.pimpinan || '').trim(),
+    nama_pimpinan: String(row.nama_pimpinan || '').trim(),
+    nip_pimpinan: String(row.nip_pimpinan || '').trim(),
+    kop_style: kopStyleMap[unitKey] || kopStyleMap['kantor_kemenag_pohuwato'] || DEFAULT_KOP_STYLE,
   };
 }
 
@@ -148,7 +150,7 @@ export async function getLayananSimasPageData(): Promise<{
         .select('id, kategori, nama_lengkap, nip, jabatan, is_default, is_active')
         .eq('is_active', true)
         .order('is_default', { ascending: false }),
-      supabase.from('profil_kantor').select('*').limit(20),
+      supabase.from('profil_kantor').select('*').order('jenis_unit', { ascending: true }).limit(100),
       supabase
         .from('app_settings')
         .select('value_text')
@@ -156,9 +158,8 @@ export async function getLayananSimasPageData(): Promise<{
         .maybeSingle(),
       supabase
         .from('app_settings')
-        .select('value_text')
-        .eq('key_name', 'kop_style_kantor_kemenag_pohuwato')
-        .maybeSingle(),
+        .select('key_name, value_text')
+        .like('key_name', 'kop_style_%'),
       supabase
         .from('profiles')
         .select('nama_lengkap, nip')
@@ -252,26 +253,72 @@ export async function getLayananSimasPageData(): Promise<{
           jabatan: String(kasiRow?.nama_jabatan || 'Kepala Seksi Bimas Islam').trim(),
         };
 
-    let kopStyle: KopStyleConfig = DEFAULT_KOP_STYLE;
-    if (kopStyleRes.data?.value_text) {
-      try {
-        kopStyle = normalizeKopStyle(JSON.parse(kopStyleRes.data.value_text));
-      } catch {
-        kopStyle = DEFAULT_KOP_STYLE;
+    const kopStyleMap: Record<string, KopStyleConfig> = {};
+    if (Array.isArray(kopStyleRes.data)) {
+      for (const s of kopStyleRes.data as Array<{ key_name: string; value_text: string }>) {
+        if (!s?.key_name || !s?.value_text) continue;
+        const unitKey = s.key_name.replace(/^kop_style_/, '');
+        try {
+          kopStyleMap[unitKey] = normalizeKopStyle(JSON.parse(s.value_text));
+        } catch {
+          // ignore malformed JSON
+        }
       }
     }
 
-    const profilKantor = buildProfilKantorKop(
-      profilRes.data || [],
-      logoRes.data?.value_text || '',
-      kopStyle
+    const logoUrl = logoRes.data?.value_text || '';
+    const pkRows = profilRes.data || [];
+    const profilKantorList: ProfilKantorSimas[] = pkRows.map((r: any) =>
+      buildProfilKantorItem(r, logoUrl, kopStyleMap)
     );
+
+    // Pastikan Kantor Kemenag selalu ada di urutan paling atas
+    const kemenagIdx = profilKantorList.findIndex(
+      (p) =>
+        p.jenis_unit === 'kantor_kemenag' ||
+        p.unit_key === 'kantor_kemenag_pohuwato'
+    );
+    let profilKantor: ProfilKantorSimas;
+    if (kemenagIdx >= 0) {
+      profilKantor = profilKantorList[kemenagIdx];
+      profilKantorList.splice(kemenagIdx, 1);
+      profilKantorList.unshift(profilKantor);
+    } else {
+      profilKantor = {
+        unit_key: 'kantor_kemenag_pohuwato',
+        jenis_unit: 'kantor_kemenag',
+        nama_kantor: 'Kantor Kementerian Agama Kabupaten Pohuwato',
+        alamat: 'Jl. Trans Sulawesi, Kec. Marisa, Kab. Pohuwato',
+        kop_baris_1: 'KEMENTERIAN AGAMA REPUBLIK INDONESIA',
+        kop_baris_2: 'KANTOR KEMENTERIAN AGAMA KABUPATEN POHUWATO',
+        kop_baris_3: 'SEKSI BIMBINGAN MASYARAKAT ISLAM',
+        kop_baris_4: 'Jl. Trans Sulawesi, Kec. Marisa, Kabupaten Pohuwato, Gorontalo',
+        logo_url: logoUrl,
+        kop_style: kopStyleMap['kantor_kemenag_pohuwato'] || DEFAULT_KOP_STYLE,
+      };
+      profilKantorList.unshift(profilKantor);
+    }
+
+    // Tambahkan juga pimpinan dari setiap unit KUA ke pejabatOptions dengan unit_key masing-masing
+    for (const unit of profilKantorList) {
+      if (unit.jenis_unit === 'kua' && unit.nama_pimpinan) {
+        pejabatOptions.push({
+          id: `kua_pimp_${unit.unit_key}`,
+          label: `${unit.nama_pimpinan} — ${unit.pimpinan || 'Kepala KUA'} (${unit.nama_kantor})`,
+          nama: unit.nama_pimpinan,
+          nip: unit.nip_pimpinan || '',
+          jabatan: unit.pimpinan || `Kepala ${unit.nama_kantor}`,
+          unit_key: unit.unit_key,
+        });
+      }
+    }
 
     return {
       data: {
         items: needsMigration ? [] : (itemsRes.data || []).map(normalizeRow),
         masjidOptions,
         pejabatOptions,
+        profilKantorList,
         kasiBimas,
         kepalaKantor,
         profilKantor,
@@ -312,6 +359,7 @@ export interface SaveLayananSimasInput {
   pejabat_nip?: string | null;
   pejabat_jabatan?: string | null;
   status_pejabat?: StatusPejabatTtd;
+  unit_key_penerbit?: string | null;
   qr_simas_url?: string | null;
   peruntukan_rekomendasi?: string | null;
   file_final_url?: string | null;
@@ -359,6 +407,7 @@ export async function saveLayananSimasItem(input: SaveLayananSimasInput): Promis
       input.status_pejabat === 'Plt.' || input.status_pejabat === 'Plh.'
         ? input.status_pejabat
         : 'Definitif',
+    unit_key_penerbit: input.unit_key_penerbit?.trim() || null,
     qr_simas_url: input.qr_simas_url || null,
     peruntukan_rekomendasi: input.peruntukan_rekomendasi?.trim() || null,
     file_final_url: input.file_final_url || null,

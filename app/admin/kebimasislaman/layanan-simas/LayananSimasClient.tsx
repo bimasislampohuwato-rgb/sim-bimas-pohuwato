@@ -526,6 +526,7 @@ export default function LayananSimasClient({
           editItem={editingItem}
           masjidOptions={initialData.masjidOptions}
           pejabatOptions={initialData.pejabatOptions}
+          profilKantorList={initialData.profilKantorList}
           kepalaKantor={initialData.kepalaKantor}
           kasiBimas={initialData.kasiBimas}
           currentUser={initialData.currentUser}
@@ -540,6 +541,7 @@ export default function LayananSimasClient({
           item={printItem}
           initialMode={printMode}
           profilKantor={initialData.profilKantor}
+          profilKantorList={initialData.profilKantorList}
           kasiBimas={initialData.kasiBimas}
           currentUser={initialData.currentUser}
           onClose={() => setPrintItem(null)}

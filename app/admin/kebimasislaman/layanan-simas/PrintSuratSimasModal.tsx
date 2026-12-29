@@ -19,6 +19,7 @@ interface PrintSuratSimasModalProps {
   item: LayananSuratSimasItem | null;
   initialMode: 'surat' | 'laporan';
   profilKantor: ProfilKantorSimas;
+  profilKantorList: ProfilKantorSimas[];
   kasiBimas: { nama: string; nip: string; jabatan: string };
   currentUser: { nama: string; nip: string };
   onClose: () => void;
@@ -33,15 +34,29 @@ function escapeHtml(text: string): string {
     .replace(/'/g, '&#39;');
 }
 
+function formatAlamatDenganKecamatan(
+  alamat: string | null | undefined,
+  kecamatan: string | null | undefined
+): string {
+  const al = String(alamat || '').trim();
+  const kec = String(kecamatan || '').trim();
+  if (!al) return kec ? `Kec. ${kec}` : '-';
+  if (!kec) return al;
+  if (al.toLowerCase().includes(kec.toLowerCase())) return al;
+  return `${al}, Kec. ${kec}`;
+}
+
 export default function PrintSuratSimasModal({
   item,
   initialMode,
   profilKantor,
+  profilKantorList,
   kasiBimas,
   currentUser,
   onClose,
 }: PrintSuratSimasModalProps) {
   const [mode, setMode] = useState<'surat' | 'laporan'>(initialMode);
+  const [selectedUnitKey, setSelectedUnitKey] = useState<string>(profilKantor.unit_key);
   const [pjNama, setPjNama] = useState('');
   const [pjNip, setPjNip] = useState('');
   const [kasiNama, setKasiNama] = useState('');
@@ -52,6 +67,7 @@ export default function PrintSuratSimasModal({
   useEffect(() => {
     if (!item) return;
     setMode(initialMode);
+    setSelectedUnitKey(item.unit_key_penerbit || profilKantor.unit_key);
     setPjNama(item.pj_nama || currentUser.nama || '');
     setPjNip(item.pj_nip || currentUser.nip || '');
     setKasiNama(item.kasi_nama || kasiBimas.nama || '');
@@ -83,14 +99,17 @@ export default function PrintSuratSimasModal({
 
   if (!item) return null;
 
+  const activeProfil =
+    profilKantorList.find((u) => u.unit_key === selectedUnitKey) || profilKantor;
   const activeQrUrl = autoQrUrl || item.qr_simas_url || null;
 
   const isRekomendasi = item.jenis_surat === 'REKOMENDASI';
   const lembagaLabel = item.jenis_lembaga === 'MUSHALLA' ? 'Mushalla' : 'Masjid';
   const judulSurat = isRekomendasi ? 'SURAT REKOMENDASI' : 'SURAT KETERANGAN';
   const bodyPeruntukan = item.peruntukan_rekomendasi || DEFAULT_PERUNTUKAN_REKOMENDASI;
+  const alamatLengkapText = formatAlamatDenganKecamatan(item.alamat, item.kecamatan);
 
-  const kopStyle = profilKantor.kop_style || DEFAULT_KOP_STYLE;
+  const kopStyle = activeProfil.kop_style || DEFAULT_KOP_STYLE;
   const letterFontFamily = kopStyle.baris_1.fontFamily || 'Times New Roman';
   const lineCss = (st: KopLineStyle) =>
     `font-family:'${st.fontFamily}', serif;font-size:${st.fontSize}pt;color:${st.color};font-weight:${st.bold ? 700 : 400};line-height:1.25;`;
@@ -106,8 +125,8 @@ export default function PrintSuratSimasModal({
       return;
     }
 
-    const logoHtml = profilKantor.logo_url
-      ? `<img src="${escapeHtml(profilKantor.logo_url)}" alt="Logo" class="kop-logo" />`
+    const logoHtml = activeProfil.logo_url
+      ? `<img src="${escapeHtml(activeProfil.logo_url)}" alt="Logo" class="kop-logo" />`
       : '';
 
     const qrHtml = activeQrUrl
@@ -134,7 +153,7 @@ export default function PrintSuratSimasModal({
     <tr><td class="lbl">Nama ${lembagaLabel}</td><td class="sep">:</td><td><strong>${escapeHtml(item.nama_masjid)}</strong></td></tr>
     <tr><td class="lbl">Nomor ID SIMAS</td><td class="sep">:</td><td><strong>${escapeHtml(item.id_masjid_simas || '-')}</strong></td></tr>
     <tr><td class="lbl">Tipologi</td><td class="sep">:</td><td>${escapeHtml(item.tipologi || '-')}</td></tr>
-    <tr><td class="lbl">Alamat</td><td class="sep">:</td><td>${escapeHtml(item.alamat || '-')}${item.kecamatan ? `, Kec. ${escapeHtml(item.kecamatan)}` : ''}</td></tr>
+    <tr><td class="lbl">Alamat</td><td class="sep">:</td><td>${escapeHtml(alamatLengkapText)}</td></tr>
   </table>
 
   ${
@@ -241,10 +260,10 @@ export default function PrintSuratSimasModal({
   <div class="kop">
     ${logoHtml}
     <div class="kop-text">
-      <div style="${lineCss(kopStyle.baris_1)}">${escapeHtml(profilKantor.kop_baris_1)}</div>
-      <div style="${lineCss(kopStyle.baris_2)}">${escapeHtml(profilKantor.kop_baris_2)}</div>
-      <div style="${lineCss(kopStyle.baris_3)}">${escapeHtml(profilKantor.kop_baris_3)}</div>
-      <div style="${lineCss(kopStyle.baris_4)}">${escapeHtml(profilKantor.kop_baris_4)}</div>
+      <div style="${lineCss(kopStyle.baris_1)}">${escapeHtml(activeProfil.kop_baris_1)}</div>
+      <div style="${lineCss(kopStyle.baris_2)}">${escapeHtml(activeProfil.kop_baris_2)}</div>
+      <div style="${lineCss(kopStyle.baris_3)}">${escapeHtml(activeProfil.kop_baris_3)}</div>
+      <div style="${lineCss(kopStyle.baris_4)}">${escapeHtml(activeProfil.kop_baris_4)}</div>
     </div>
   </div>
   ${contentHtml}
@@ -308,12 +327,26 @@ export default function PrintSuratSimasModal({
             </button>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {profilKantorList.length > 1 && (
+              <select
+                value={selectedUnitKey}
+                onChange={(e) => setSelectedUnitKey(e.target.value)}
+                className="rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-900 max-w-[230px]"
+                title="Pilih KOP Kantor / KUA"
+              >
+                {profilKantorList.map((u) => (
+                  <option key={u.unit_key} value={u.unit_key}>
+                    KOP: {u.nama_kantor}
+                  </option>
+                ))}
+              </select>
+            )}
             <input
               type="text"
               value={kotaTanggal}
               onChange={(e) => setKotaTanggal(e.target.value)}
-              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs w-48"
+              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs w-44"
             />
             <button
               type="button"
@@ -371,9 +404,9 @@ export default function PrintSuratSimasModal({
           >
             {/* Kop */}
             <div className="flex items-center gap-4 border-b-4 border-double border-slate-900 pb-3">
-              {profilKantor.logo_url && (
+              {activeProfil.logo_url && (
                 <img
-                  src={profilKantor.logo_url}
+                  src={activeProfil.logo_url}
                   alt="Logo"
                   className="w-16 h-16 object-contain shrink-0"
                 />
@@ -387,7 +420,7 @@ export default function PrintSuratSimasModal({
                     fontWeight: kopStyle.baris_1.bold ? 700 : 400,
                   }}
                 >
-                  {profilKantor.kop_baris_1}
+                  {activeProfil.kop_baris_1}
                 </p>
                 <p
                   style={{
@@ -397,7 +430,7 @@ export default function PrintSuratSimasModal({
                     fontWeight: kopStyle.baris_2.bold ? 700 : 400,
                   }}
                 >
-                  {profilKantor.kop_baris_2}
+                  {activeProfil.kop_baris_2}
                 </p>
                 <p
                   style={{
@@ -407,7 +440,7 @@ export default function PrintSuratSimasModal({
                     fontWeight: kopStyle.baris_3.bold ? 700 : 400,
                   }}
                 >
-                  {profilKantor.kop_baris_3}
+                  {activeProfil.kop_baris_3}
                 </p>
                 <p
                   style={{
@@ -417,7 +450,7 @@ export default function PrintSuratSimasModal({
                     fontWeight: kopStyle.baris_4.bold ? 700 : 400,
                   }}
                 >
-                  {profilKantor.kop_baris_4}
+                  {activeProfil.kop_baris_4}
                 </p>
               </div>
             </div>
@@ -477,10 +510,7 @@ export default function PrintSuratSimasModal({
                     <tr>
                       <td className="py-0.5">Alamat</td>
                       <td>:</td>
-                      <td>
-                        {item.alamat || '-'}
-                        {item.kecamatan ? `, Kec. ${item.kecamatan}` : ''}
-                      </td>
+                      <td>{alamatLengkapText}</td>
                     </tr>
                   </tbody>
                 </table>
