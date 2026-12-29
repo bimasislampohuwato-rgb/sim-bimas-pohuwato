@@ -1,0 +1,383 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { supabaseAdmin } from '@/lib/supabase/admin';
+import { createClient } from '@/lib/supabase/server';
+import { requireServerAdminBimas } from '@/lib/auth/api-auth';
+import type {
+  JenisSuratSimas,
+  LayananSimasPageData,
+  LayananSuratSimasItem,
+  MasjidPickerItem,
+  PejabatTtdOption,
+  ProfilKantorSimas,
+  StatusSuratSimas,
+} from '@/lib/layanan-simas/types';
+
+function isMissingTableError(error: any, tableName = 'layanan_surat_simas'): boolean {
+  const msg = String(error?.message || '').toLowerCase();
+  const code = String(error?.code || '');
+  return (
+    code === '42P01' ||
+    code === 'PGRST205' ||
+    (msg.includes(tableName.toLowerCase()) &&
+      (msg.includes('does not exist') || msg.includes('not find the table')))
+  );
+}
+
+function normalizeRow(row: any): LayananSuratSimasItem {
+  const jenisSurat: JenisSuratSimas =
+    row.jenis_surat === 'REKOMENDASI' ? 'REKOMENDASI' : 'SURAT_KETERANGAN';
+  const jenisLembaga: 'MASJID' | 'MUSHALLA' =
+    row.jenis_lembaga === 'MUSHALLA' ? 'MUSHALLA' : 'MASJID';
+  const status: StatusSuratSimas =
+    row.status === 'Menunggu TTD' || row.status === 'Selesai' || row.status === 'Dibatalkan'
+      ? row.status
+      : 'Draft';
+
+  return {
+    id: String(row.id),
+    jenis_surat: jenisSurat,
+    masjid_id: row.masjid_id || null,
+    id_masjid_simas: row.id_masjid_simas || null,
+    nama_masjid: String(row.nama_masjid || ''),
+    jenis_lembaga: jenisLembaga,
+    tipologi: row.tipologi || null,
+    kecamatan: row.kecamatan || null,
+    alamat: row.alamat || null,
+    file_simas_url: row.file_simas_url || null,
+    file_simas_name: row.file_simas_name || null,
+    nomor_surat_keluar: row.nomor_surat_keluar || null,
+    tanggal_surat_keluar: row.tanggal_surat_keluar
+      ? String(row.tanggal_surat_keluar).slice(0, 10)
+      : null,
+    pejabat_nama: row.pejabat_nama || null,
+    pejabat_nip: row.pejabat_nip || null,
+    pejabat_jabatan: row.pejabat_jabatan || null,
+    peruntukan_rekomendasi: row.peruntukan_rekomendasi || null,
+    file_final_url: row.file_final_url || null,
+    file_final_name: row.file_final_name || null,
+    status,
+    catatan: row.catatan || null,
+    pj_nama: row.pj_nama || null,
+    pj_nip: row.pj_nip || null,
+    kasi_nama: row.kasi_nama || null,
+    kasi_nip: row.kasi_nip || null,
+    created_by: row.created_by || null,
+    created_at: row.created_at || undefined,
+    updated_at: row.updated_at || undefined,
+  };
+}
+
+function buildProfilKantorKop(pkRows: any[], logoUrl: string): ProfilKantorSimas {
+  const kantorUtama =
+    pkRows.find((r) => r.jenis_unit === 'kantor_kemenag') ||
+    pkRows.find((r) => String(r.nama_kantor || '').toLowerCase().includes('kemenag')) ||
+    pkRows[0];
+
+  return {
+    nama_kantor:
+      kantorUtama?.nama_kantor || 'Kantor Kementerian Agama Kabupaten Pohuwato',
+    alamat:
+      kantorUtama?.alamat || 'Jl. Trans Sulawesi, Kec. Marisa, Kab. Pohuwato',
+    kop_baris_1:
+      kantorUtama?.kop_baris_1 || 'KEMENTERIAN AGAMA REPUBLIK INDONESIA',
+    kop_baris_2:
+      kantorUtama?.kop_baris_2 || 'KANTOR KEMENTERIAN AGAMA KABUPATEN POHUWATO',
+    kop_baris_3:
+      kantorUtama?.kop_baris_3 || 'SEKSI BIMBINGAN MASYARAKAT ISLAM',
+    kop_baris_4:
+      kantorUtama?.kop_baris_4 ||
+      kantorUtama?.alamat ||
+      'Jl. Trans Sulawesi, Kec. Marisa, Kabupaten Pohuwato, Gorontalo',
+    logo_url: logoUrl,
+  };
+}
+
+export async function getLayananSimasPageData(): Promise<{
+  data: LayananSimasPageData | null;
+  error: string | null;
+}> {
+  const auth = await requireServerAdminBimas();
+  if ('error' in auth) {
+    return { data: null, error: auth.error };
+  }
+
+  const supabase = await createClient();
+
+  try {
+    const [itemsRes, masjidRes, pejabatUtamaRes, refPejabatRes, profilRes, logoRes, userProfRes] =
+      await Promise.all([
+        supabaseAdmin
+          .from('layanan_surat_simas')
+          .select('*')
+          .order('tanggal_surat_keluar', { ascending: false, nullsFirst: false })
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('masjid_mushalla')
+          .select('id, id_masjid_simas, id_baru_simas, nama_masjid, jenis_lembaga, tipologi, kecamatan, alamat')
+          .order('nama_masjid', { ascending: true }),
+        supabase.from('pejabat_utama').select('*').order('urutan', { ascending: true }),
+        supabaseAdmin
+          .from('rohaniwan_pejabat')
+          .select('id, kategori, nama_lengkap, nip, jabatan, is_default, is_active')
+          .eq('is_active', true)
+          .order('is_default', { ascending: false }),
+        supabase.from('profil_kantor').select('*').limit(20),
+        supabase
+          .from('app_settings')
+          .select('value_text')
+          .eq('key_name', 'logo_bimas_url')
+          .maybeSingle(),
+        supabase
+          .from('profiles')
+          .select('nama_lengkap, nip')
+          .eq('id', auth.user.id)
+          .maybeSingle(),
+      ]);
+
+    const needsMigration = Boolean(
+      itemsRes.error && isMissingTableError(itemsRes.error, 'layanan_surat_simas')
+    );
+    if (itemsRes.error && !needsMigration) {
+      throw itemsRes.error;
+    }
+
+    const masjidOptions: MasjidPickerItem[] = (masjidRes.data || []).map((m: any) => {
+      const idSimas = String(m.id_masjid_simas || m.id_baru_simas || '').trim();
+      const jenis: 'MASJID' | 'MUSHALLA' =
+        m.jenis_lembaga === 'MUSHALLA' || idSimas.startsWith('02.') ? 'MUSHALLA' : 'MASJID';
+      return {
+        id: String(m.id),
+        id_masjid_simas: idSimas,
+        nama_masjid: String(m.nama_masjid || '').trim(),
+        jenis_lembaga: jenis,
+        tipologi: String(m.tipologi || '').trim(),
+        kecamatan: String(m.kecamatan || '').trim(),
+        alamat: String(m.alamat || '').trim(),
+      };
+    });
+
+    const pejabatOptions: PejabatTtdOption[] = [];
+    const utamaRows = pejabatUtamaRes.data || [];
+    for (const r of utamaRows) {
+      const nama = String(r.nama_pegawai || '').trim();
+      const jabatan = String(r.nama_jabatan || '').trim();
+      if (!nama && !jabatan) continue;
+      pejabatOptions.push({
+        id: `utama_${r.id}`,
+        label: `${nama || '(Kosong)'} — ${jabatan}`,
+        nama,
+        nip: String(r.nip_pegawai || '').trim(),
+        jabatan: jabatan || 'Pejabat Penandatangan',
+      });
+    }
+
+    if (!refPejabatRes.error && Array.isArray(refPejabatRes.data)) {
+      for (const r of refPejabatRes.data) {
+        const nama = String(r.nama_lengkap || '').trim();
+        const jabatan = String(r.jabatan || '').trim();
+        if (!nama) continue;
+        pejabatOptions.push({
+          id: `ref_${r.id}`,
+          label: `${nama} — ${jabatan}`,
+          nama,
+          nip: String(r.nip || '').trim(),
+          jabatan,
+        });
+      }
+    }
+
+    const kepalaRow = utamaRows.find((r: any) => {
+      const t = `${r.kode_jabatan || ''} ${r.nama_jabatan || ''}`.toLowerCase();
+      return t.includes('kepala_kantor') || t.includes('kepala kantor') || t.includes('kakankemenag');
+    });
+    const kasiRow = utamaRows.find((r: any) => {
+      const t = `${r.kode_jabatan || ''} ${r.nama_jabatan || ''}`.toLowerCase();
+      return t.includes('kasi_bimas') || t.includes('kasi bimas') || t.includes('kepala seksi bimas');
+    });
+    const kasiRef =
+      !refPejabatRes.error && Array.isArray(refPejabatRes.data)
+        ? refPejabatRes.data.find((r: any) => r.kategori === 'KEPALA_SEKSI' && r.is_default) ||
+          refPejabatRes.data.find((r: any) => r.kategori === 'KEPALA_SEKSI')
+        : null;
+
+    const kepalaKantor = {
+      nama: String(kepalaRow?.nama_pegawai || '').trim(),
+      nip: String(kepalaRow?.nip_pegawai || '').trim(),
+      jabatan: String(
+        kepalaRow?.nama_jabatan || 'Kepala Kantor Kementerian Agama Kabupaten Pohuwato'
+      ).trim(),
+    };
+
+    const kasiBimas = kasiRef
+      ? {
+          nama: String(kasiRef.nama_lengkap || '').trim(),
+          nip: String(kasiRef.nip || '').trim(),
+          jabatan: String(kasiRef.jabatan || 'Kepala Seksi Bimas Islam').trim(),
+        }
+      : {
+          nama: String(kasiRow?.nama_pegawai || '').trim(),
+          nip: String(kasiRow?.nip_pegawai || '').trim(),
+          jabatan: String(kasiRow?.nama_jabatan || 'Kepala Seksi Bimas Islam').trim(),
+        };
+
+    const profilKantor = buildProfilKantorKop(
+      profilRes.data || [],
+      logoRes.data?.value_text || ''
+    );
+
+    return {
+      data: {
+        items: needsMigration ? [] : (itemsRes.data || []).map(normalizeRow),
+        masjidOptions,
+        pejabatOptions,
+        kasiBimas,
+        kepalaKantor,
+        profilKantor,
+        currentUser: {
+          nama: String(userProfRes.data?.nama_lengkap || '').trim(),
+          nip: String(userProfRes.data?.nip || '').trim(),
+        },
+        needsMigration,
+      },
+      error: needsMigration
+        ? 'Tabel database layanan_surat_simas belum tersedia. Jalankan docs/sql/layanan_surat_simas.sql pada Supabase SQL Editor.'
+        : null,
+    };
+  } catch (err: any) {
+    return {
+      data: null,
+      error: err?.message || 'Gagal memuat data layanan surat SIMAS.',
+    };
+  }
+}
+
+export interface SaveLayananSimasInput {
+  id?: string;
+  jenis_surat: JenisSuratSimas;
+  masjid_id?: string | null;
+  id_masjid_simas?: string | null;
+  nama_masjid: string;
+  jenis_lembaga: 'MASJID' | 'MUSHALLA';
+  tipologi?: string | null;
+  kecamatan?: string | null;
+  alamat?: string | null;
+  file_simas_url?: string | null;
+  file_simas_name?: string | null;
+  nomor_surat_keluar?: string | null;
+  tanggal_surat_keluar?: string | null;
+  pejabat_nama?: string | null;
+  pejabat_nip?: string | null;
+  pejabat_jabatan?: string | null;
+  peruntukan_rekomendasi?: string | null;
+  file_final_url?: string | null;
+  file_final_name?: string | null;
+  status: StatusSuratSimas;
+  catatan?: string | null;
+  pj_nama?: string | null;
+  pj_nip?: string | null;
+  kasi_nama?: string | null;
+  kasi_nip?: string | null;
+}
+
+export async function saveLayananSimasItem(input: SaveLayananSimasInput): Promise<{
+  success: boolean;
+  data: LayananSuratSimasItem | null;
+  error: string | null;
+}> {
+  const auth = await requireServerAdminBimas();
+  if ('error' in auth) return { success: false, data: null, error: auth.error };
+
+  if (!input.nama_masjid?.trim()) {
+    return { success: false, data: null, error: 'Nama Masjid / Mushalla wajib diisi.' };
+  }
+
+  const payload = {
+    jenis_surat: input.jenis_surat === 'REKOMENDASI' ? 'REKOMENDASI' : 'SURAT_KETERANGAN',
+    masjid_id: input.masjid_id?.trim() || null,
+    id_masjid_simas: input.id_masjid_simas?.trim() || null,
+    nama_masjid: input.nama_masjid.trim(),
+    jenis_lembaga: input.jenis_lembaga === 'MUSHALLA' ? 'MUSHALLA' : 'MASJID',
+    tipologi: input.tipologi?.trim() || null,
+    kecamatan: input.kecamatan?.trim() || null,
+    alamat: input.alamat?.trim() || null,
+    file_simas_url: input.file_simas_url || null,
+    file_simas_name: input.file_simas_name || null,
+    nomor_surat_keluar: input.nomor_surat_keluar?.trim() || null,
+    tanggal_surat_keluar: input.tanggal_surat_keluar?.trim()
+      ? input.tanggal_surat_keluar.slice(0, 10)
+      : null,
+    pejabat_nama: input.pejabat_nama?.trim() || null,
+    pejabat_nip: input.pejabat_nip?.trim() || null,
+    pejabat_jabatan: input.pejabat_jabatan?.trim() || null,
+    peruntukan_rekomendasi: input.peruntukan_rekomendasi?.trim() || null,
+    file_final_url: input.file_final_url || null,
+    file_final_name: input.file_final_name || null,
+    status: input.status || 'Draft',
+    catatan: input.catatan?.trim() || null,
+    pj_nama: input.pj_nama?.trim() || null,
+    pj_nip: input.pj_nip?.trim() || null,
+    kasi_nama: input.kasi_nama?.trim() || null,
+    kasi_nip: input.kasi_nip?.trim() || null,
+    updated_at: new Date().toISOString(),
+  };
+
+  try {
+    const res =
+      input.id && input.id.trim()
+        ? await supabaseAdmin
+            .from('layanan_surat_simas')
+            .update(payload)
+            .eq('id', input.id)
+            .select('*')
+            .single()
+        : await supabaseAdmin
+            .from('layanan_surat_simas')
+            .insert({
+              ...payload,
+              created_by: auth.user.id,
+              created_at: new Date().toISOString(),
+            })
+            .select('*')
+            .single();
+
+    if (res.error) {
+      if (isMissingTableError(res.error, 'layanan_surat_simas')) {
+        return {
+          success: false,
+          data: null,
+          error:
+            'Tabel layanan_surat_simas belum dibuat di database. Jalankan docs/sql/layanan_surat_simas.sql terlebih dahulu.',
+        };
+      }
+      return { success: false, data: null, error: res.error.message };
+    }
+
+    revalidatePath('/admin/kebimasislaman/layanan-simas');
+    return { success: true, data: normalizeRow(res.data), error: null };
+  } catch (err: any) {
+    return {
+      success: false,
+      data: null,
+      error: err?.message || 'Gagal menyimpan data surat.',
+    };
+  }
+}
+
+export async function deleteLayananSimasItem(id: string): Promise<{
+  success: boolean;
+  error: string | null;
+}> {
+  const auth = await requireServerAdminBimas();
+  if ('error' in auth) return { success: false, error: auth.error };
+
+  try {
+    const { error } = await supabaseAdmin.from('layanan_surat_simas').delete().eq('id', id);
+    if (error) return { success: false, error: error.message };
+    revalidatePath('/admin/kebimasislaman/layanan-simas');
+    return { success: true, error: null };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Gagal menghapus data.' };
+  }
+}

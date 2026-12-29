@@ -827,6 +827,42 @@ model rohaniwan_daftar_petugas {
   @@schema("public")
 }
 
+model layanan_surat_simas {
+  id                     String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  jenis_surat            String
+  masjid_id              String?   @db.Uuid
+  id_masjid_simas        String?
+  nama_masjid            String
+  jenis_lembaga          String    @default("MASJID")
+  tipologi               String?
+  kecamatan              String?
+  alamat                 String?
+  file_simas_url         String?
+  file_simas_name        String?
+  nomor_surat_keluar     String?
+  tanggal_surat_keluar   DateTime? @db.Date
+  pejabat_nama           String?
+  pejabat_nip            String?
+  pejabat_jabatan        String?
+  peruntukan_rekomendasi String?
+  file_final_url         String?
+  file_final_name        String?
+  status                 String    @default("Draft")
+  catatan                String?
+  pj_nama                String?
+  pj_nip                 String?
+  kasi_nama              String?
+  kasi_nip               String?
+  created_by             String?   @db.Uuid
+  created_at             DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at             DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([jenis_surat], map: "idx_layanan_surat_simas_jenis")
+  @@index([status], map: "idx_layanan_surat_simas_status")
+  @@index([tanggal_surat_keluar(sort: Desc), created_at(sort: Desc)], map: "idx_layanan_surat_simas_tanggal")
+  @@schema("public")
+}
+
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model majelis_taklim {
   id                    String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid

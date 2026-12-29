@@ -31,9 +31,11 @@ export function KebimasislamanMenu({
   handleSelectNestedMenu,
 }: KebimasislamanMenuProps) {
   const canManageMasjid = isSuperAdmin(activeMode) || isAdminBimas(activeMode) || isAdminKua(activeMode);
-  const canManageRohaniwan = isSuperAdmin(activeMode) || isAdminBimas(activeMode);
+  const canManageBimasOnly = isSuperAdmin(activeMode) || isAdminBimas(activeMode);
   const isRohaniwanRoute = pathname.startsWith('/admin/kebimasislaman/rohaniwan');
-  const isMasjidRoute = pathname.startsWith('/admin/kebimasislaman') && !isRohaniwanRoute;
+  const isLayananSimasRoute = pathname.startsWith('/admin/kebimasislaman/layanan-simas');
+  const isMasjidRoute =
+    pathname.startsWith('/admin/kebimasislaman') && !isRohaniwanRoute && !isLayananSimasRoute;
 
   if (!canManageMasjid) return null;
 
@@ -49,7 +51,7 @@ export function KebimasislamanMenu({
         type="button"
         onClick={() => toggleMenu('masjidNested')}
         className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition ${
-          isMasjidRoute
+          isMasjidRoute || isLayananSimasRoute
             ? 'bg-emerald-900/70 text-white'
             : 'text-emerald-200/90 hover:bg-emerald-800/40 hover:text-white'
         }`}
@@ -79,10 +81,24 @@ export function KebimasislamanMenu({
               </Link>
             );
           })}
+
+          {canManageBimasOnly && (
+            <Link
+              href="/admin/kebimasislaman/layanan-simas"
+              onClick={() => onItemClick?.()}
+              className={`block px-2.5 py-1.5 rounded-lg text-[11px] transition ${
+                isLayananSimasRoute
+                  ? 'bg-emerald-600 text-white font-bold shadow-sm'
+                  : 'text-emerald-300/80 hover:bg-emerald-800/40 hover:text-white'
+              }`}
+            >
+              ◦ Surat Keterangan & Rekomendasi
+            </Link>
+          )}
         </div>
       )}
 
-      {canManageRohaniwan && (
+      {canManageBimasOnly && (
         <Link
           href="/admin/kebimasislaman/rohaniwan"
           onClick={() => onItemClick?.()}
