@@ -96,19 +96,17 @@ export function KebimasislamanMenu({
         </div>
       )}
 
-      {canManageBimasOnly && (
-        <Link
-          href="/admin/kebimasislaman/rohaniwan"
-          onClick={() => onItemClick?.()}
-          className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition ${
-            isRohaniwanRoute
-              ? 'bg-emerald-600 text-white font-bold shadow-sm'
-              : 'text-emerald-200/90 hover:bg-emerald-800/40 hover:text-white'
-          }`}
-        >
-          <span>• Layanan Rohaniwan & Pembaca Doa</span>
-        </Link>
-      )}
+      <Link
+        href="/admin/kebimasislaman/rohaniwan"
+        onClick={() => onItemClick?.()}
+        className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition ${
+          isRohaniwanRoute
+            ? 'bg-emerald-600 text-white font-bold shadow-sm'
+            : 'text-emerald-200/90 hover:bg-emerald-800/40 hover:text-white'
+        }`}
+      >
+        <span>• Layanan Rohaniwan & Pembaca Doa</span>
+      </Link>
     </CollapsibleMenu>
   );
 }

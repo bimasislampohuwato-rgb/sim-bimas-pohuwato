@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
-import { requireServerAdminBimas } from '@/lib/auth/api-auth';
+import { requireServerAdmin, requireServerAdminBimas } from '@/lib/auth/api-auth';
 import type {
   FotoKegiatanItem,
   JenisLayananRohaniwan,
@@ -195,7 +195,7 @@ export async function getRohaniwanPageData(): Promise<{
   data: RohaniwanPageData | null;
   error: string | null;
 }> {
-  const auth = await requireServerAdminBimas();
+  const auth = await requireServerAdmin();
   if ('error' in auth) {
     return { data: null, error: auth.error };
   }
@@ -332,9 +332,15 @@ export async function getRohaniwanPageData(): Promise<{
       logoRes.data?.value_text || ''
     );
 
+    const allItems = needsMigration ? [] : (itemsRes.data || []).map(normalizeRow);
+    // Super Admin melihat semua data; Admin Bimas & Admin KUA hanya data milik akun sendiri
+    const scopedItems = auth.user.isSuperAdmin
+      ? allItems
+      : allItems.filter((it) => it.created_by === auth.user.id);
+
     return {
       data: {
-        items: needsMigration ? [] : (itemsRes.data || []).map(normalizeRow),
+        items: scopedItems,
         pegawaiOptions,
         daftarPetugasList,
         pejabatList: combinedPejabatList,
@@ -390,7 +396,7 @@ export async function saveRohaniwanItem(input: SaveRohaniwanInput): Promise<{
   data: LayananRohaniwanItem | null;
   error: string | null;
 }> {
-  const auth = await requireServerAdminBimas();
+  const auth = await requireServerAdmin();
   if ('error' in auth) {
     return { success: false, data: null, error: auth.error };
   }
@@ -510,7 +516,7 @@ export async function deleteRohaniwanItem(id: string): Promise<{
   success: boolean;
   error: string | null;
 }> {
-  const auth = await requireServerAdminBimas();
+  const auth = await requireServerAdmin();
   if ('error' in auth) {
     return { success: false, error: auth.error };
   }

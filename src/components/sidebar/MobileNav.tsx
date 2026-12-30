@@ -6,10 +6,14 @@ import { useSidebar } from './hooks/useSidebar';
 
 interface MobileNavProps {
   onItemClick?: () => void;
+  moreOpen?: boolean;
+  onToggleMore?: () => void;
 }
 
-export function MobileNav({ onItemClick }: MobileNavProps) {
-  const { activeMode, moreOpen, setMoreOpen, pathname } = useSidebar();
+export function MobileNav({ onItemClick, moreOpen: moreOpenProp, onToggleMore }: MobileNavProps) {
+  const { activeMode, moreOpen: moreOpenLocal, setMoreOpen, pathname } = useSidebar();
+  const moreOpen = typeof moreOpenProp === 'boolean' ? moreOpenProp : moreOpenLocal;
+  const handleToggleMore = onToggleMore ?? (() => setMoreOpen(!moreOpenLocal));
 
   const isPegawaiMode = activeMode === 'pegawai';
   const isSuperAdmin = activeMode === 'super_admin';
@@ -66,7 +70,7 @@ export function MobileNav({ onItemClick }: MobileNavProps) {
 
         <button
           type="button"
-          onClick={() => setMoreOpen(!moreOpen)}
+          onClick={handleToggleMore}
           className={`flex flex-col items-center justify-center py-1.5 px-1 rounded-xl text-[11px] font-semibold transition ${
             moreOpen
               ? 'bg-emerald-600 text-white font-bold shadow-sm'

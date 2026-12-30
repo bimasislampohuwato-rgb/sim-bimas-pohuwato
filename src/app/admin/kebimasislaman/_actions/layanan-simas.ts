@@ -322,7 +322,10 @@ export async function getLayananSimasPageData(): Promise<{
       }
     }
 
-    // Scoping level akun: Admin KUA hanya melihat data & unit KUA miliknya
+    // Scoping level akun:
+    // - Super Admin: melihat SEMUA data dari seluruh akun
+    // - Admin Bimas & Admin KUA: hanya melihat data milik akun sendiri (created_by === user.id)
+    //   Sehingga surat yang diinput Admin Bimas tidak muncul di Admin KUA Buntulia, dan sebaliknya.
     const allItems = needsMigration ? [] : (itemsRes.data || []).map(normalizeRow);
     const scopedMasjidOptions = isKuaOnly && kuaKecNorm
       ? masjidOptions.filter((m) => (m.kecamatan || '').toLowerCase().includes(kuaKecNorm))
@@ -338,13 +341,9 @@ export async function getLayananSimasPageData(): Promise<{
     const effectiveProfilList =
       scopedProfilList.length > 0 ? scopedProfilList : [profilKantor];
     const effectiveDefaultProfil = effectiveProfilList[0] || profilKantor;
-    const scopedItems = isKuaOnly && kuaKecNorm
-      ? allItems.filter(
-          (it) =>
-            (it.kecamatan || '').toLowerCase().includes(kuaKecNorm) ||
-            (it.unit_key_penerbit || '').toLowerCase().includes(kuaKecNorm)
-        )
-      : allItems;
+    const scopedItems = auth.user.isSuperAdmin
+      ? allItems
+      : allItems.filter((it) => it.created_by === auth.user.id);
 
     return {
       data: {
