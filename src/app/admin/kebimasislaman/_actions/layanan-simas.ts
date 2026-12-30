@@ -7,6 +7,7 @@ import {
   DEFAULT_KOP_STYLE,
   normalizeKopStyle,
   type JenisSuratSimas,
+  type KategoriPemohonSimas,
   type KopStyleConfig,
   type LayananSimasPageData,
   type LayananSuratSimasItem,
@@ -15,6 +16,7 @@ import {
   type ProfilKantorSimas,
   type StatusPejabatTtd,
   type StatusSuratSimas,
+  type SyaratChecklistItem,
 } from '@/lib/layanan-simas/types';
 
 function isMissingTableError(error: any, tableName = 'layanan_surat_simas'): boolean {
@@ -26,6 +28,26 @@ function isMissingTableError(error: any, tableName = 'layanan_surat_simas'): boo
     (msg.includes(tableName.toLowerCase()) &&
       (msg.includes('does not exist') || msg.includes('not find the table')))
   );
+}
+
+function normalizeChecklist(raw: any): SyaratChecklistItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: SyaratChecklistItem[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const key = String(item.key || '').trim();
+    const label = String(item.label || '').trim();
+    if (!key || !label) continue;
+    out.push({
+      key,
+      label,
+      terpenuhi: Boolean(item.terpenuhi),
+      opsional: Boolean(item.opsional),
+      file_url: item.file_url || null,
+      file_name: item.file_name || null,
+    });
+  }
+  return out;
 }
 
 function normalizeRow(row: any): LayananSuratSimasItem {
@@ -43,6 +65,9 @@ function normalizeRow(row: any): LayananSuratSimasItem {
       ? row.status_pejabat
       : 'Definitif';
 
+  const kategoriPemohon: KategoriPemohonSimas =
+    row.kategori_pemohon === 'LEMBAGA_ORMAS' ? 'LEMBAGA_ORMAS' : 'MASJID_MUSHALLA';
+
   return {
     id: String(row.id),
     jenis_surat: jenisSurat,
@@ -53,6 +78,19 @@ function normalizeRow(row: any): LayananSuratSimasItem {
     tipologi: row.tipologi || null,
     kecamatan: row.kecamatan || null,
     alamat: row.alamat || null,
+    nama_pemohon: row.nama_pemohon || null,
+    kategori_pemohon: kategoriPemohon,
+    nomor_surat_permohonan: row.nomor_surat_permohonan || null,
+    tanggal_surat_permohonan: row.tanggal_surat_permohonan
+      ? String(row.tanggal_surat_permohonan).slice(0, 10)
+      : null,
+    tanggal_berkas_lengkap: row.tanggal_berkas_lengkap
+      ? String(row.tanggal_berkas_lengkap).slice(0, 10)
+      : null,
+    nomor_tiket_ptsp: row.nomor_tiket_ptsp || null,
+    file_surat_permohonan_url: row.file_surat_permohonan_url || null,
+    file_surat_permohonan_name: row.file_surat_permohonan_name || null,
+    persyaratan_checklist: normalizeChecklist(row.persyaratan_checklist),
     file_simas_url: row.file_simas_url || null,
     file_simas_name: row.file_simas_name || null,
     nomor_surat_keluar: row.nomor_surat_keluar || null,
@@ -391,6 +429,15 @@ export interface SaveLayananSimasInput {
   tipologi?: string | null;
   kecamatan?: string | null;
   alamat?: string | null;
+  nama_pemohon?: string | null;
+  kategori_pemohon?: KategoriPemohonSimas;
+  nomor_surat_permohonan?: string | null;
+  tanggal_surat_permohonan?: string | null;
+  tanggal_berkas_lengkap?: string | null;
+  nomor_tiket_ptsp?: string | null;
+  file_surat_permohonan_url?: string | null;
+  file_surat_permohonan_name?: string | null;
+  persyaratan_checklist?: SyaratChecklistItem[];
   file_simas_url?: string | null;
   file_simas_name?: string | null;
   nomor_surat_keluar?: string | null;
@@ -434,6 +481,22 @@ export async function saveLayananSimasItem(input: SaveLayananSimasInput): Promis
     tipologi: input.tipologi?.trim() || null,
     kecamatan: input.kecamatan?.trim() || null,
     alamat: input.alamat?.trim() || null,
+    nama_pemohon: input.nama_pemohon?.trim() || null,
+    kategori_pemohon:
+      input.kategori_pemohon === 'LEMBAGA_ORMAS' ? 'LEMBAGA_ORMAS' : 'MASJID_MUSHALLA',
+    nomor_surat_permohonan: input.nomor_surat_permohonan?.trim() || null,
+    tanggal_surat_permohonan: input.tanggal_surat_permohonan?.trim()
+      ? input.tanggal_surat_permohonan.slice(0, 10)
+      : null,
+    tanggal_berkas_lengkap: input.tanggal_berkas_lengkap?.trim()
+      ? input.tanggal_berkas_lengkap.slice(0, 10)
+      : null,
+    nomor_tiket_ptsp: input.nomor_tiket_ptsp?.trim() || null,
+    file_surat_permohonan_url: input.file_surat_permohonan_url || null,
+    file_surat_permohonan_name: input.file_surat_permohonan_name || null,
+    persyaratan_checklist: Array.isArray(input.persyaratan_checklist)
+      ? input.persyaratan_checklist
+      : [],
     file_simas_url: input.file_simas_url || null,
     file_simas_name: input.file_simas_name || null,
     nomor_surat_keluar: input.nomor_surat_keluar?.trim() || null,
@@ -483,14 +546,36 @@ export async function saveLayananSimasItem(input: SaveLayananSimasInput): Promis
 
     let res = await runSave(payload);
 
-    // Fallback aman jika kolom v2 (unit_key_penerbit) belum ditambahkan via SQL Editor
-    if (
-      res.error &&
-      String(res.error.message || '').toLowerCase().includes('unit_key_penerbit')
-    ) {
-      const { unit_key_penerbit: _omit, ...payloadWithoutUnit } = payload;
-      void _omit;
-      res = await runSave(payloadWithoutUnit);
+    // Fallback aman jika kolom v2/v3 belum ditambahkan via SQL Editor
+    const v3Columns = [
+      'nama_pemohon',
+      'kategori_pemohon',
+      'nomor_surat_permohonan',
+      'tanggal_surat_permohonan',
+      'tanggal_berkas_lengkap',
+      'nomor_tiket_ptsp',
+      'file_surat_permohonan_url',
+      'file_surat_permohonan_name',
+      'persyaratan_checklist',
+    ];
+    let currentPayload: Record<string, any> = { ...payload };
+    let retries = 0;
+    while (res.error && retries < 3) {
+      const errMsg = String(res.error.message || '').toLowerCase();
+      let stripped = false;
+      if (errMsg.includes('unit_key_penerbit') && 'unit_key_penerbit' in currentPayload) {
+        delete currentPayload.unit_key_penerbit;
+        stripped = true;
+      }
+      for (const col of v3Columns) {
+        if (errMsg.includes(col) && col in currentPayload) {
+          delete currentPayload[col];
+          stripped = true;
+        }
+      }
+      if (!stripped) break;
+      retries += 1;
+      res = await runSave(currentPayload);
     }
 
     if (res.error) {
@@ -506,6 +591,7 @@ export async function saveLayananSimasItem(input: SaveLayananSimasInput): Promis
     }
 
     revalidatePath('/admin/kebimasislaman/layanan-simas');
+    revalidatePath('/admin/kebimasislaman/laporan');
     return { success: true, data: normalizeRow(res.data), error: null };
   } catch (err: any) {
     return {

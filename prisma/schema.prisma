@@ -828,42 +828,53 @@ model rohaniwan_daftar_petugas {
 }
 
 model layanan_surat_simas {
-  id                     String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  jenis_surat            String
-  masjid_id              String?   @db.Uuid
-  id_masjid_simas        String?
-  nama_masjid            String
-  jenis_lembaga          String    @default("MASJID")
-  tipologi               String?
-  kecamatan              String?
-  alamat                 String?
-  file_simas_url         String?
-  file_simas_name        String?
-  nomor_surat_keluar     String?
-  nomor_urut_surat       String?
-  tanggal_surat_keluar   DateTime? @db.Date
-  pejabat_nama           String?
-  pejabat_nip            String?
-  pejabat_jabatan        String?
-  status_pejabat         String    @default("Definitif")
-  unit_key_penerbit      String?
-  qr_simas_url           String?
-  peruntukan_rekomendasi String?
-  file_final_url         String?
-  file_final_name        String?
-  status                 String    @default("Draft")
-  catatan                String?
-  pj_nama                String?
-  pj_nip                 String?
-  kasi_nama              String?
-  kasi_nip               String?
-  created_by             String?   @db.Uuid
-  created_at             DateTime  @default(now()) @db.Timestamptz(6)
-  updated_at             DateTime  @default(now()) @db.Timestamptz(6)
+  id                         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  jenis_surat                String
+  masjid_id                  String?   @db.Uuid
+  id_masjid_simas            String?
+  nama_masjid                String
+  jenis_lembaga              String    @default("MASJID")
+  tipologi                   String?
+  kecamatan                  String?
+  alamat                     String?
+  nama_pemohon               String?
+  kategori_pemohon           String    @default("MASJID_MUSHALLA")
+  nomor_surat_permohonan     String?
+  tanggal_surat_permohonan   DateTime? @db.Date
+  tanggal_berkas_lengkap     DateTime? @db.Date
+  nomor_tiket_ptsp           String?
+  file_surat_permohonan_url  String?
+  file_surat_permohonan_name String?
+  persyaratan_checklist      Json      @default("[]")
+  file_simas_url             String?
+  file_simas_name            String?
+  nomor_surat_keluar         String?
+  nomor_urut_surat           String?
+  tanggal_surat_keluar       DateTime? @db.Date
+  pejabat_nama               String?
+  pejabat_nip                String?
+  pejabat_jabatan            String?
+  status_pejabat             String    @default("Definitif")
+  unit_key_penerbit          String?
+  qr_simas_url               String?
+  peruntukan_rekomendasi     String?
+  file_final_url             String?
+  file_final_name            String?
+  status                     String    @default("Draft")
+  catatan                    String?
+  pj_nama                    String?
+  pj_nip                     String?
+  kasi_nama                  String?
+  kasi_nip                   String?
+  created_by                 String?   @db.Uuid
+  created_at                 DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at                 DateTime  @default(now()) @db.Timestamptz(6)
 
   @@index([jenis_surat], map: "idx_layanan_surat_simas_jenis")
   @@index([status], map: "idx_layanan_surat_simas_status")
   @@index([tanggal_surat_keluar(sort: Desc), created_at(sort: Desc)], map: "idx_layanan_surat_simas_tanggal")
+  @@index([tanggal_surat_permohonan(sort: Desc)], map: "idx_layanan_surat_simas_tgl_permohonan")
+  @@index([tanggal_berkas_lengkap(sort: Desc)], map: "idx_layanan_surat_simas_tgl_lengkap")
   @@schema("public")
 }
 

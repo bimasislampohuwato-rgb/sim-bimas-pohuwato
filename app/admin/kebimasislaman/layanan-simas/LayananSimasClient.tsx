@@ -80,7 +80,7 @@ export default function LayananSimasClient({
     return tabItems.filter((item) => {
       if (statusFilter !== 'ALL' && item.status !== statusFilter) return false;
       if (!q) return true;
-      const hay = `${item.nama_masjid} ${item.id_masjid_simas || ''} ${item.nomor_surat_keluar || ''} ${item.kecamatan || ''} ${item.pejabat_nama || ''}`.toLowerCase();
+      const hay = `${item.nama_masjid} ${item.id_masjid_simas || ''} ${item.nomor_surat_keluar || ''} ${item.nomor_surat_permohonan || ''} ${item.nama_pemohon || ''} ${item.kecamatan || ''} ${item.pejabat_nama || ''}`.toLowerCase();
       return hay.includes(q);
     });
   }, [tabItems, searchQuery, statusFilter]);
@@ -135,6 +135,12 @@ export default function LayananSimasClient({
       No: idx + 1,
       'Jenis Surat': getJenisSuratLabel(it.jenis_surat),
       'Jenis Lembaga': it.jenis_lembaga,
+      'Nama Pemohon': it.nama_pemohon || '',
+      'Kategori Pemohon': it.kategori_pemohon === 'LEMBAGA_ORMAS' ? 'Lembaga/Ormas Islam' : 'Masjid/Mushalla',
+      'No. Surat Permohonan': it.nomor_surat_permohonan || '',
+      'Tgl. Surat Permohonan': it.tanggal_surat_permohonan || '',
+      'Tgl. Berkas Lengkap': it.tanggal_berkas_lengkap || '',
+      'No. Tiket PTSP': it.nomor_tiket_ptsp || '',
       'Nama Masjid / Mushalla': it.nama_masjid,
       'Nomor ID SIMAS': it.id_masjid_simas || '',
       Tipologi: it.tipologi || '',
@@ -397,6 +403,14 @@ export default function LayananSimasClient({
                                 {item.tipologi || item.jenis_lembaga}
                                 {item.kecamatan ? ` • Kec. ${item.kecamatan}` : ''}
                               </p>
+                              {(item.nomor_surat_permohonan || item.nama_pemohon) && (
+                                <p className="text-[10px] text-slate-500 pt-0.5">
+                                  Permohonan: {item.nomor_surat_permohonan || '-'}
+                                  {item.tanggal_surat_permohonan
+                                    ? ` (${formatTanggalIndo(item.tanggal_surat_permohonan)})`
+                                    : ''}
+                                </p>
+                              )}
                             </td>
 
                             <td className="py-3.5 px-4 space-y-1">

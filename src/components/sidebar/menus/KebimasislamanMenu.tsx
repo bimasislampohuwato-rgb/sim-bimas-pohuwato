@@ -34,8 +34,12 @@ export function KebimasislamanMenu({
   const canManageBimasOnly = isSuperAdmin(activeMode) || isAdminBimas(activeMode);
   const isRohaniwanRoute = pathname.startsWith('/admin/kebimasislaman/rohaniwan');
   const isLayananSimasRoute = pathname.startsWith('/admin/kebimasislaman/layanan-simas');
+  const isLaporanRoute = pathname.startsWith('/admin/kebimasislaman/laporan');
   const isMasjidRoute =
-    pathname.startsWith('/admin/kebimasislaman') && !isRohaniwanRoute && !isLayananSimasRoute;
+    pathname.startsWith('/admin/kebimasislaman') &&
+    !isRohaniwanRoute &&
+    !isLayananSimasRoute &&
+    !isLaporanRoute;
 
   if (!canManageMasjid) return null;
 
@@ -106,6 +110,18 @@ export function KebimasislamanMenu({
         }`}
       >
         <span>• Layanan Rohaniwan & Pembaca Doa</span>
+      </Link>
+
+      <Link
+        href="/admin/kebimasislaman/laporan"
+        onClick={() => onItemClick?.()}
+        className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition ${
+          isLaporanRoute
+            ? 'bg-emerald-600 text-white font-bold shadow-sm'
+            : 'text-emerald-200/90 hover:bg-emerald-800/40 hover:text-white'
+        }`}
+      >
+        <span>• Rekap & Laporan Periodik</span>
       </Link>
     </CollapsibleMenu>
   );

@@ -17,22 +17,27 @@ import {
   FileCheck2,
   Sparkles,
   QrCode,
+  ClipboardCheck,
 } from 'lucide-react';
 import {
   DEFAULT_PERUNTUKAN_REKOMENDASI,
   STATUS_SURAT_OPTIONS,
   NOMOR_SURAT_KODE_BAKU,
+  buildDefaultChecklist,
   buildSimasProfileUrl,
   extractNomorUrutFromSurat,
   formatJabatanWithStatus,
   formatNomorSuratSimas,
+  mergeChecklistWithDefaults,
   type JenisSuratSimas,
+  type KategoriPemohonSimas,
   type LayananSuratSimasItem,
   type MasjidPickerItem,
   type PejabatTtdOption,
   type ProfilKantorSimas,
   type StatusPejabatTtd,
   type StatusSuratSimas,
+  type SyaratChecklistItem,
 } from '@/lib/layanan-simas/types';
 import { parseSimasPdfFile } from '@/lib/layanan-simas/pdf-parser';
 import { saveLayananSimasItem } from '@/app/admin/kebimasislaman/_actions/layanan-simas';
@@ -53,7 +58,7 @@ interface LayananSimasFormModalProps {
 
 async function uploadSuratFile(
   file: File,
-  folder: 'draft-simas' | 'surat-final'
+  folder: 'permohonan' | 'persyaratan' | 'draft-simas' | 'surat-final'
 ): Promise<{ url: string; name: string }> {
   const fd = new FormData();
   fd.append('file', file);
@@ -83,14 +88,30 @@ export default function LayananSimasFormModal({
   onClose,
   onSaved,
 }: LayananSimasFormModalProps) {
-  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [parseNotice, setParseNotice] = useState<string | null>(null);
   const [parsingPdf, setParsingPdf] = useState(false);
   const [searchMasjid, setSearchMasjid] = useState('');
 
-  // Step 1: Jenis, File SIMAS, Data Masjid/Mushalla + QR
+  // Step 1: Data Permohonan & Persyaratan SP
+  const [namaPemohon, setNamaPemohon] = useState('');
+  const [kategoriPemohon, setKategoriPemohon] =
+    useState<KategoriPemohonSimas>('MASJID_MUSHALLA');
+  const [nomorSuratPermohonan, setNomorSuratPermohonan] = useState('');
+  const [tanggalSuratPermohonan, setTanggalSuratPermohonan] = useState('');
+  const [tanggalBerkasLengkap, setTanggalBerkasLengkap] = useState('');
+  const [nomorTiketPtsp, setNomorTiketPtsp] = useState('');
+  const [filePermohonanUrl, setFilePermohonanUrl] = useState<string | null>(null);
+  const [filePermohonanName, setFilePermohonanName] = useState<string | null>(null);
+  const [uploadingPermohonan, setUploadingPermohonan] = useState(false);
+  const [checklist, setChecklist] = useState<SyaratChecklistItem[]>(() =>
+    buildDefaultChecklist(defaultJenisSurat, 'MASJID_MUSHALLA')
+  );
+  const [uploadingSyaratKey, setUploadingSyaratKey] = useState<string | null>(null);
+
+  // Step 2: Jenis, File SIMAS, Data Masjid/Mushalla + QR
   const [jenisSurat, setJenisSurat] = useState<JenisSuratSimas>(defaultJenisSurat);
   const [fileSimasUrl, setFileSimasUrl] = useState<string | null>(null);
   const [fileSimasName, setFileSimasName] = useState<string | null>(null);
@@ -203,6 +224,19 @@ export default function LayananSimasFormModal({
 
     if (editItem) {
       setJenisSurat(editItem.jenis_surat);
+      const editKat: KategoriPemohonSimas =
+        editItem.kategori_pemohon === 'LEMBAGA_ORMAS' ? 'LEMBAGA_ORMAS' : 'MASJID_MUSHALLA';
+      setNamaPemohon(editItem.nama_pemohon || '');
+      setKategoriPemohon(editKat);
+      setNomorSuratPermohonan(editItem.nomor_surat_permohonan || '');
+      setTanggalSuratPermohonan(editItem.tanggal_surat_permohonan || today);
+      setTanggalBerkasLengkap(editItem.tanggal_berkas_lengkap || '');
+      setNomorTiketPtsp(editItem.nomor_tiket_ptsp || '');
+      setFilePermohonanUrl(editItem.file_surat_permohonan_url || null);
+      setFilePermohonanName(editItem.file_surat_permohonan_name || null);
+      setChecklist(
+        mergeChecklistWithDefaults(editItem.jenis_surat, editKat, editItem.persyaratan_checklist)
+      );
       setFileSimasUrl(editItem.file_simas_url);
       setFileSimasName(editItem.file_simas_name);
       setQrSimasUrl(editItem.qr_simas_url || null);
@@ -240,6 +274,15 @@ export default function LayananSimasFormModal({
       setFileFinalName(editItem.file_final_name);
     } else {
       setJenisSurat(defaultJenisSurat);
+      setNamaPemohon('');
+      setKategoriPemohon('MASJID_MUSHALLA');
+      setNomorSuratPermohonan('');
+      setTanggalSuratPermohonan(today);
+      setTanggalBerkasLengkap('');
+      setNomorTiketPtsp('');
+      setFilePermohonanUrl(null);
+      setFilePermohonanName(null);
+      setChecklist(buildDefaultChecklist(defaultJenisSurat, 'MASJID_MUSHALLA'));
       setFileSimasUrl(null);
       setFileSimasName(null);
       setQrSimasUrl(null);
@@ -280,6 +323,71 @@ export default function LayananSimasFormModal({
     setTipologi(found.tipologi);
     setKecamatan(found.kecamatan);
     setAlamat(found.alamat);
+  };
+
+  const handleKategoriPemohonChange = (next: KategoriPemohonSimas) => {
+    setKategoriPemohon(next);
+    setChecklist((prev) => mergeChecklistWithDefaults(jenisSurat, next, prev));
+  };
+
+  const handleUploadPermohonan = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingPermohonan(true);
+    setErrorMsg(null);
+    try {
+      const res = await uploadSuratFile(file, 'permohonan');
+      setFilePermohonanUrl(res.url);
+      setFilePermohonanName(res.name);
+      // Otomatis centang item surat_permohonan di checklist
+      setChecklist((prev) =>
+        prev.map((it) =>
+          it.key === 'surat_permohonan'
+            ? { ...it, terpenuhi: true, file_url: res.url, file_name: res.name }
+            : it
+        )
+      );
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Gagal mengunggah surat permohonan.');
+    } finally {
+      setUploadingPermohonan(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleUploadSyaratFile = async (
+    key: string,
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingSyaratKey(key);
+    setErrorMsg(null);
+    try {
+      const res = await uploadSuratFile(file, 'persyaratan');
+      setChecklist((prev) =>
+        prev.map((it) =>
+          it.key === key
+            ? { ...it, terpenuhi: true, file_url: res.url, file_name: res.name }
+            : it
+        )
+      );
+      if (key === 'surat_permohonan') {
+        setFilePermohonanUrl(res.url);
+        setFilePermohonanName(res.name);
+      }
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Gagal mengunggah berkas persyaratan.');
+    } finally {
+      setUploadingSyaratKey(null);
+      e.target.value = '';
+    }
+  };
+
+  const handleToggleSyarat = (key: string) => {
+    setChecklist((prev) =>
+      prev.map((it) => (it.key === key ? { ...it, terpenuhi: !it.terpenuhi } : it))
+    );
   };
 
   const handleUploadSimas = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -366,8 +474,8 @@ export default function LayananSimasFormModal({
     setErrorMsg(null);
 
     if (!namaMasjid.trim()) {
-      setStep(1);
-      setErrorMsg('Nama Masjid / Mushalla wajib diisi pada Tab 1.');
+      setStep(2);
+      setErrorMsg('Nama Masjid / Mushalla wajib diisi pada Tab 2 (File SIMAS & Masjid).');
       return;
     }
 
@@ -382,6 +490,15 @@ export default function LayananSimasFormModal({
       tipologi,
       kecamatan,
       alamat,
+      nama_pemohon: namaPemohon || null,
+      kategori_pemohon: kategoriPemohon,
+      nomor_surat_permohonan: nomorSuratPermohonan || null,
+      tanggal_surat_permohonan: tanggalSuratPermohonan || null,
+      tanggal_berkas_lengkap: tanggalBerkasLengkap || null,
+      nomor_tiket_ptsp: nomorTiketPtsp || null,
+      file_surat_permohonan_url: filePermohonanUrl,
+      file_surat_permohonan_name: filePermohonanName,
+      persyaratan_checklist: checklist,
       file_simas_url: fileSimasUrl,
       file_simas_name: fileSimasName,
       qr_simas_url: qrSimasUrl,
@@ -413,7 +530,8 @@ export default function LayananSimasFormModal({
     onSaved(res.data, Boolean(editItem));
   };
 
-  const busyUploading = uploadingSimas || uploadingFinal || parsingPdf;
+  const busyUploading =
+    uploadingPermohonan || Boolean(uploadingSyaratKey) || uploadingSimas || uploadingFinal || parsingPdf;
   const bulanPreview = tanggalSurat ? tanggalSurat.slice(5, 7) : '--';
   const tahunPreview = tanggalSurat ? tanggalSurat.slice(0, 4) : '----';
 
@@ -443,11 +561,12 @@ export default function LayananSimasFormModal({
         </div>
 
         {/* Stepper Tabs */}
-        <div className="px-5 pt-3 bg-slate-50 border-b border-slate-200 flex flex-wrap gap-2 shrink-0">
+        <div className="px-5 pt-3 bg-slate-50 border-b border-slate-200 flex flex-wrap gap-1.5 shrink-0">
           {[
-            { id: 1 as const, label: '1. File SIMAS & Masjid', icon: Building2 },
-            { id: 2 as const, label: '2. Nomor Surat & Pejabat TTD', icon: PenTool },
-            { id: 3 as const, label: '3. Upload File Fix (TTD & Cap)', icon: FileCheck2 },
+            { id: 1 as const, label: '1. Permohonan & Syarat', icon: ClipboardCheck },
+            { id: 2 as const, label: '2. File SIMAS & Masjid', icon: Building2 },
+            { id: 3 as const, label: '3. Nomor Surat & Pejabat TTD', icon: PenTool },
+            { id: 4 as const, label: '4. Upload File Fix (TTD & Cap)', icon: FileCheck2 },
           ].map((t) => {
             const Icon = t.icon;
             return (
@@ -479,6 +598,244 @@ export default function LayananSimasFormModal({
             )}
 
             {step === 1 && (
+              <div className="space-y-4">
+                {/* Identitas Permohonan */}
+                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                      <ClipboardCheck className="w-4 h-4 text-emerald-700" />
+                      Data Permohonan Masuk (Sesuai Standar Pelayanan)
+                    </p>
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                      Target SLA: 1 Hari Kerja • Gratis
+                    </span>
+                  </div>
+
+                  {jenisSurat === 'REKOMENDASI' && (
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1.5">
+                        Kategori Pemohon Rekomendasi
+                      </label>
+                      <div className="flex flex-wrap gap-2">
+                        {[
+                          { value: 'MASJID_MUSHALLA' as const, label: 'Pengurus Masjid / Mushalla' },
+                          { value: 'LEMBAGA_ORMAS' as const, label: 'Lembaga / Ormas Islam' },
+                        ].map((opt) => (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => handleKategoriPemohonChange(opt.value)}
+                            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold border transition ${
+                              kategoriPemohon === opt.value
+                                ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
+                                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Nama Pemohon / Pengurus / Instansi
+                      </label>
+                      <input
+                        type="text"
+                        value={namaPemohon}
+                        onChange={(e) => setNamaPemohon(e.target.value)}
+                        placeholder="Misal: Pengurus Takmir Masjid Al-Anshor"
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Nomor Tiket PTSP (Opsional)
+                      </label>
+                      <input
+                        type="text"
+                        value={nomorTiketPtsp}
+                        onChange={(e) => setNomorTiketPtsp(e.target.value)}
+                        placeholder="Kosongkan jika tidak lewat PTSP"
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Nomor Surat Permohonan
+                      </label>
+                      <input
+                        type="text"
+                        value={nomorSuratPermohonan}
+                        onChange={(e) => setNomorSuratPermohonan(e.target.value)}
+                        placeholder="Misal: 005/BKM/XII/2026"
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Tanggal Surat Permohonan
+                      </label>
+                      <input
+                        type="date"
+                        value={tanggalSuratPermohonan}
+                        onChange={(e) => setTanggalSuratPermohonan(e.target.value)}
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Tanggal Berkas Lengkap (Mulai SLA)
+                      </label>
+                      <input
+                        type="date"
+                        value={tanggalBerkasLengkap}
+                        onChange={(e) => setTanggalBerkasLengkap(e.target.value)}
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Upload Surat Permohonan */}
+                <div className="p-4 rounded-xl border-2 border-dashed border-emerald-300 bg-emerald-50/40 space-y-2.5">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-bold text-emerald-950">
+                        Upload Surat Permohonan (PDF / JPG / PNG)
+                      </p>
+                      <p className="text-[11px] text-emerald-700/80">
+                        Arsip surat permohonan dari pengurus masjid/mushalla atau lembaga/ormas.
+                      </p>
+                    </div>
+                    <label className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer transition shrink-0">
+                      {uploadingPermohonan ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Upload className="w-4 h-4" />
+                      )}
+                      {uploadingPermohonan
+                        ? 'Mengunggah...'
+                        : filePermohonanUrl
+                          ? 'Ganti Surat Permohonan'
+                          : 'Upload Surat Permohonan'}
+                      <input
+                        type="file"
+                        accept=".pdf,image/jpeg,image/png,image/webp"
+                        onChange={handleUploadPermohonan}
+                        disabled={uploadingPermohonan}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+
+                  {filePermohonanUrl && (
+                    <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-white border border-emerald-200">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                        <span className="text-xs font-medium text-slate-700 truncate">
+                          {filePermohonanName || 'Surat Permohonan terunggah'}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <a
+                          href={filePermohonanUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-xs font-bold text-emerald-700 hover:underline inline-flex items-center gap-1"
+                        >
+                          Lihat <ExternalLink className="w-3 h-3" />
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFilePermohonanUrl(null);
+                            setFilePermohonanName(null);
+                          }}
+                          className="text-rose-500 hover:text-rose-700 p-1"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Checklist Persyaratan sesuai SP */}
+                <div className="p-4 rounded-xl border border-slate-200 bg-white space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-slate-800">
+                      Checklist Persyaratan Standar Pelayanan ({jenisSurat === 'REKOMENDASI' ? 'Rekomendasi Bantuan' : 'SKT ID Nasional Masjid/Mushola'})
+                    </p>
+                    <span className="text-[11px] font-bold text-emerald-700">
+                      {checklist.filter((c) => c.terpenuhi).length} / {checklist.length} terpenuhi
+                    </span>
+                  </div>
+                  <div className="divide-y divide-slate-100">
+                    {checklist.map((syarat) => (
+                      <div
+                        key={syarat.key}
+                        className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                      >
+                        <label className="flex items-start gap-2.5 cursor-pointer flex-1">
+                          <input
+                            type="checkbox"
+                            checked={syarat.terpenuhi}
+                            onChange={() => handleToggleSyarat(syarat.key)}
+                            className="mt-0.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                          />
+                          <span className="text-xs text-slate-700 leading-snug">
+                            <span className={syarat.terpenuhi ? 'font-semibold text-emerald-900' : ''}>
+                              {syarat.label}
+                            </span>
+                            {syarat.opsional && (
+                              <span className="ml-1.5 px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-semibold">
+                                Opsional
+                              </span>
+                            )}
+                          </span>
+                        </label>
+                        <div className="flex items-center gap-2 shrink-0 pl-6 sm:pl-0">
+                          {syarat.file_url && (
+                            <a
+                              href={syarat.file_url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold hover:bg-emerald-100"
+                            >
+                              Lihat <ExternalLink className="w-2.5 h-2.5" />
+                            </a>
+                          )}
+                          <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold cursor-pointer">
+                            {uploadingSyaratKey === syarat.key ? (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            ) : (
+                              <Upload className="w-3 h-3" />
+                            )}
+                            {syarat.file_url ? 'Ganti' : 'Upload'}
+                            <input
+                              type="file"
+                              accept=".pdf,image/jpeg,image/png,image/webp"
+                              onChange={(e) => handleUploadSyaratFile(syarat.key, e)}
+                              disabled={uploadingSyaratKey === syarat.key}
+                              className="hidden"
+                            />
+                          </label>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {step === 2 && (
               <div className="space-y-4">
                 {/* Upload PDF SIMAS + Auto-extract */}
                 <div className="p-4 rounded-xl border-2 border-dashed border-emerald-300 bg-emerald-50/40 space-y-3">
@@ -707,7 +1064,7 @@ export default function LayananSimasFormModal({
               </div>
             )}
 
-            {step === 2 && (
+            {step === 3 && (
               <div className="space-y-4">
                 {/* Kantor Penerbit Surat */}
                 <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
@@ -960,7 +1317,7 @@ export default function LayananSimasFormModal({
               </div>
             )}
 
-            {step === 3 && (
+            {step === 4 && (
               <div className="space-y-5">
                 <div className="p-5 rounded-2xl border-2 border-dashed border-blue-300 bg-blue-50/40 space-y-3">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1031,6 +1388,10 @@ export default function LayananSimasFormModal({
                     <FileText className="w-4 h-4 text-emerald-600" /> Ringkasan Berkas
                   </p>
                   <p className="text-slate-600">
+                    <strong>Pemohon:</strong> {namaPemohon || '-'} • <strong>No. Permohonan:</strong>{' '}
+                    {nomorSuratPermohonan || '-'} ({tanggalSuratPermohonan || '-'})
+                  </p>
+                  <p className="text-slate-600">
                     <strong>Masjid/Mushalla:</strong> {namaMasjid || '-'} ({idMasjidSimas || 'No ID'})
                   </p>
                   <p className="text-slate-600">
@@ -1055,16 +1416,16 @@ export default function LayananSimasFormModal({
               {step > 1 && (
                 <button
                   type="button"
-                  onClick={() => setStep((s) => (s === 3 ? 2 : 1))}
+                  onClick={() => setStep((s) => (Math.max(1, s - 1) as 1 | 2 | 3 | 4))}
                   className="px-3.5 py-2 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-100 text-xs font-bold transition"
                 >
                   ← Sebelumnya
                 </button>
               )}
-              {step < 3 && (
+              {step < 4 && (
                 <button
                   type="button"
-                  onClick={() => setStep((s) => (s === 1 ? 2 : 3))}
+                  onClick={() => setStep((s) => (Math.min(4, s + 1) as 1 | 2 | 3 | 4))}
                   className="px-3.5 py-2 rounded-xl border border-emerald-300 text-emerald-800 hover:bg-emerald-50 text-xs font-bold transition"
                 >
                   Langkah Berikutnya →

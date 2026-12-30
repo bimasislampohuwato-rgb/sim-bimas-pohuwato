@@ -180,7 +180,17 @@ export default function PrintSuratSimasModal({
     <p>Seksi Bimbingan Masyarakat Islam — Kabupaten Pohuwato</p>
   </div>
 
-  <h2 class="section">I. Identitas ${lembagaLabel} (SIMAS)</h2>
+  <h2 class="section">I. Data Permohonan & Persyaratan</h2>
+  <table class="info">
+    <tr><td class="lbl">Nama Pemohon / Instansi</td><td class="sep">:</td><td>${escapeHtml(item.nama_pemohon || '-')}</td></tr>
+    <tr><td class="lbl">Nomor Surat Permohonan</td><td class="sep">:</td><td>${escapeHtml(item.nomor_surat_permohonan || '-')}</td></tr>
+    <tr><td class="lbl">Tanggal Surat Permohonan</td><td class="sep">:</td><td>${escapeHtml(item.tanggal_surat_permohonan ? formatTanggalIndo(item.tanggal_surat_permohonan) : '-')}</td></tr>
+    <tr><td class="lbl">Tanggal Berkas Lengkap</td><td class="sep">:</td><td>${escapeHtml(item.tanggal_berkas_lengkap ? formatTanggalIndo(item.tanggal_berkas_lengkap) : '-')}</td></tr>
+    ${item.nomor_tiket_ptsp ? `<tr><td class="lbl">No. Tiket PTSP</td><td class="sep">:</td><td>${escapeHtml(item.nomor_tiket_ptsp)}</td></tr>` : ''}
+    <tr><td class="lbl">File Surat Permohonan</td><td class="sep">:</td><td>${item.file_surat_permohonan_url ? `Tersedia (${escapeHtml(item.file_surat_permohonan_name || 'Terunggah')})` : 'Belum diunggah'}</td></tr>
+  </table>
+
+  <h2 class="section">II. Identitas ${lembagaLabel} (SIMAS)</h2>
   <table class="info">
     <tr><td class="lbl">Jenis Layanan</td><td class="sep">:</td><td><strong>${escapeHtml(getJenisSuratLabel(item.jenis_surat))}</strong></td></tr>
     <tr><td class="lbl">Nama ${lembagaLabel}</td><td class="sep">:</td><td>${escapeHtml(item.nama_masjid)}</td></tr>
@@ -190,7 +200,7 @@ export default function PrintSuratSimasModal({
     <tr><td class="lbl">Alamat</td><td class="sep">:</td><td>${escapeHtml(item.alamat || '-')}</td></tr>
   </table>
 
-  <h2 class="section">II. Data Surat Keluar & Status Dokumen</h2>
+  <h2 class="section">III. Data Surat Keluar & Status Dokumen</h2>
   <table class="info">
     <tr><td class="lbl">Nomor Surat Keluar</td><td class="sep">:</td><td>${escapeHtml(item.nomor_surat_keluar || '-')}</td></tr>
     <tr><td class="lbl">Tanggal Surat Keluar</td><td class="sep">:</td><td>${escapeHtml(formatTanggalIndo(item.tanggal_surat_keluar))}</td></tr>

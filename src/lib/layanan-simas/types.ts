@@ -4,6 +4,118 @@ export type StatusSuratSimas = 'Draft' | 'Menunggu TTD' | 'Selesai' | 'Dibatalka
 
 export type StatusPejabatTtd = 'Definitif' | 'Plt.' | 'Plh.';
 
+export type KategoriPemohonSimas = 'MASJID_MUSHALLA' | 'LEMBAGA_ORMAS';
+
+export interface SyaratChecklistItem {
+  key: string;
+  label: string;
+  terpenuhi: boolean;
+  opsional?: boolean;
+  file_url?: string | null;
+  file_name?: string | null;
+}
+
+export function buildDefaultChecklist(
+  jenisSurat: JenisSuratSimas,
+  kategoriPemohon: KategoriPemohonSimas = 'MASJID_MUSHALLA'
+): SyaratChecklistItem[] {
+  if (jenisSurat === 'REKOMENDASI') {
+    const base: SyaratChecklistItem[] = [
+      {
+        key: 'surat_permohonan',
+        label: 'Surat Permohonan Rekomendasi Bantuan kepada Kepala Kantor Kemenag Kab. Pohuwato',
+        terpenuhi: false,
+      },
+      {
+        key: 'skt_terdaftar',
+        label: 'Surat Keterangan Terdaftar (SKT)',
+        terpenuhi: false,
+      },
+      {
+        key: 'proposal_bantuan',
+        label: 'Proposal yang akan digunakan untuk mengajukan Bantuan',
+        terpenuhi: false,
+      },
+    ];
+
+    if (kategoriPemohon === 'LEMBAGA_ORMAS') {
+      base.push({
+        key: 'susunan_pengurus_ormas',
+        label: 'Susunan Pengurus Lembaga / Ormas Islam',
+        terpenuhi: false,
+      });
+    }
+
+    base.push(
+      {
+        key: 'sertifikat_wakaf_shm',
+        label: 'Sertifikat Wakaf / SHM (jika sudah ada IMB — bila belum ada pembangunan fisik)',
+        terpenuhi: false,
+        opsional: true,
+      },
+      {
+        key: 'susunan_panitia_pembangunan',
+        label: 'Susunan Panitia Pembangunan Masjid/Mushola (bila belum ada pembangunan fisik)',
+        terpenuhi: false,
+        opsional: true,
+      }
+    );
+
+    return base;
+  }
+
+  return [
+    {
+      key: 'surat_permohonan',
+      label: 'Surat Permohonan kepada Kepala Kantor Kemenag (ID Nasional Masjid/Mushola)',
+      terpenuhi: false,
+    },
+    {
+      key: 'susunan_pengurus',
+      label: 'Susunan Pengurus Masjid / Mushola',
+      terpenuhi: false,
+    },
+    {
+      key: 'sertifikat_wakaf_shm',
+      label: 'Sertifikat Wakaf / SHM / IMB (bila belum ada pembangunan fisik)',
+      terpenuhi: false,
+      opsional: true,
+    },
+    {
+      key: 'susunan_panitia_pembangunan',
+      label: 'Susunan Panitia Pembangunan Masjid/Mushola (bila belum ada pembangunan fisik)',
+      terpenuhi: false,
+      opsional: true,
+    },
+  ];
+}
+
+export function mergeChecklistWithDefaults(
+  jenisSurat: JenisSuratSimas,
+  kategoriPemohon: KategoriPemohonSimas,
+  existing?: SyaratChecklistItem[] | null
+): SyaratChecklistItem[] {
+  const defaults = buildDefaultChecklist(jenisSurat, kategoriPemohon);
+  const existingMap = new Map<string, SyaratChecklistItem>();
+  if (Array.isArray(existing)) {
+    for (const item of existing) {
+      if (item && typeof item.key === 'string') {
+        existingMap.set(item.key, item);
+      }
+    }
+  }
+  return defaults.map((def) => {
+    const found = existingMap.get(def.key);
+    if (!found) return def;
+    return {
+      ...def,
+      terpenuhi: Boolean(found.terpenuhi),
+      file_url: found.file_url || null,
+      file_name: found.file_name || null,
+    };
+  });
+}
+
 export interface KopLineStyle {
   fontFamily: string;
   fontSize: number; // pt / px preview
@@ -118,6 +230,16 @@ export interface LayananSuratSimasItem {
   tipologi: string | null;
   kecamatan: string | null;
   alamat: string | null;
+  // Tahap Permohonan & Persyaratan SP
+  nama_pemohon?: string | null;
+  kategori_pemohon?: KategoriPemohonSimas;
+  nomor_surat_permohonan?: string | null;
+  tanggal_surat_permohonan?: string | null; // YYYY-MM-DD
+  tanggal_berkas_lengkap?: string | null; // YYYY-MM-DD
+  nomor_tiket_ptsp?: string | null;
+  file_surat_permohonan_url?: string | null;
+  file_surat_permohonan_name?: string | null;
+  persyaratan_checklist?: SyaratChecklistItem[];
   file_simas_url: string | null;
   file_simas_name: string | null;
   nomor_surat_keluar: string | null;

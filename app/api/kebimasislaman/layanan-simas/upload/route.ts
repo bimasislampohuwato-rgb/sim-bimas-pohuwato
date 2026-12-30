@@ -41,7 +41,8 @@ export async function POST(req: NextRequest) {
     const formData = await req.formData();
     const file = formData.get('file');
     const folderRaw = String(formData.get('folder') || 'draft-simas').trim();
-    const folder = folderRaw === 'surat-final' ? 'surat-final' : 'draft-simas';
+    const allowedFolders = new Set(['permohonan', 'persyaratan', 'draft-simas', 'surat-final']);
+    const folder = allowedFolders.has(folderRaw) ? folderRaw : 'draft-simas';
 
     if (!(file instanceof File)) {
       return NextResponse.json(
