@@ -69,6 +69,9 @@ export interface KiblatDataItem {
   kode_verifikasi: string | null;
   status_verifikasi: string | null;
   tanggal_terbit_sertifikat: string | null;
+  tte_status?: string | null;
+  file_sertifikat_final_url?: string | null;
+  file_sertifikat_final_name?: string | null;
 }
 
 export interface KecamatanItem {

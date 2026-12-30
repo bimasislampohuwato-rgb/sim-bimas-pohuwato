@@ -202,3 +202,88 @@ export async function saveKiblatFinalPdf(input: {
     return { success: false, error: err?.message || 'Gagal menyimpan PDF final.' };
   }
 }
+
+// ======================================================
+// Kontrol Izin Edit Kalibrasi KUA (Per Kecamatan & Per Masjid)
+// ======================================================
+
+export interface KiblatEditPermissions {
+  unlockedKecamatan: string[];
+  unlockedMasjidIds: string[];
+}
+
+const PERMISSIONS_SETTINGS_KEY = 'kiblat_edit_permissions';
+
+export async function getKiblatEditPermissions(): Promise<{
+  data: KiblatEditPermissions;
+  error: string | null;
+}> {
+  const auth = await requireServerAdmin();
+  if ('error' in auth) {
+    return { data: { unlockedKecamatan: [], unlockedMasjidIds: [] }, error: auth.error };
+  }
+
+  try {
+    const { data } = await supabaseAdmin
+      .from('app_settings')
+      .select('value_text')
+      .eq('key_name', PERMISSIONS_SETTINGS_KEY)
+      .maybeSingle();
+
+    if (!data?.value_text) {
+      return { data: { unlockedKecamatan: [], unlockedMasjidIds: [] }, error: null };
+    }
+    const parsed = JSON.parse(data.value_text);
+    return {
+      data: {
+        unlockedKecamatan: Array.isArray(parsed?.unlockedKecamatan)
+          ? parsed.unlockedKecamatan.map((s: any) => String(s).trim()).filter(Boolean)
+          : [],
+        unlockedMasjidIds: Array.isArray(parsed?.unlockedMasjidIds)
+          ? parsed.unlockedMasjidIds.map((s: any) => String(s).trim()).filter(Boolean)
+          : [],
+      },
+      error: null,
+    };
+  } catch {
+    return { data: { unlockedKecamatan: [], unlockedMasjidIds: [] }, error: null };
+  }
+}
+
+export async function saveKiblatEditPermissions(
+  perms: KiblatEditPermissions
+): Promise<{ success: boolean; error: string | null }> {
+  const auth = await requireServerAdminBimas();
+  if ('error' in auth) return { success: false, error: auth.error };
+
+  try {
+    const clean: KiblatEditPermissions = {
+      unlockedKecamatan: Array.from(
+        new Set((perms.unlockedKecamatan || []).map((s) => s.trim()).filter(Boolean))
+      ),
+      unlockedMasjidIds: Array.from(
+        new Set((perms.unlockedMasjidIds || []).map((s) => s.trim()).filter(Boolean))
+      ),
+    };
+
+    const { error } = await supabaseAdmin
+      .from('app_settings')
+      .upsert(
+        {
+          key_name: PERMISSIONS_SETTINGS_KEY,
+          value_text: JSON.stringify(clean),
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'key_name' }
+      );
+
+    if (error) return { success: false, error: error.message };
+    revalidatePath('/admin/kebimasislaman');
+    return { success: true, error: null };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err?.message || 'Gagal menyimpan izin edit kalibrasi.',
+    };
+  }
+}

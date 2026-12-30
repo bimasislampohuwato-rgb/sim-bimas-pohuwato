@@ -1,8 +1,13 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { supabase } from '@/lib/supabase/client';
 import { useSystemSettings } from '@/components/providers/SystemSettingsProvider';
+import {
+  getKiblatEditPermissions,
+  saveKiblatEditPermissions,
+  type KiblatEditPermissions,
+} from '@/app/admin/kebimasislaman/_actions/kiblat-tte';
 import {
   decimalToDmsString,
   haversineDistanceMeters,
@@ -261,6 +266,90 @@ export default function ArahKiblatTab({
 
   const canAssignRegister =
     activeMode === 'super_admin' || activeMode === 'admin_bimas';
+
+  const [editPerms, setEditPerms] = useState<KiblatEditPermissions>({
+    unlockedKecamatan: [],
+    unlockedMasjidIds: [],
+  });
+  const [savingPerms, setSavingPerms] = useState(false);
+  const [showPermPanel, setShowPermPanel] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    getKiblatEditPermissions()
+      .then((res) => {
+        if (active && res.data) setEditPerms(res.data);
+      })
+      .catch(() => {
+        // default locked
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const isUnlockedForKua = (m: MasjidMushallaItem): boolean => {
+    if (editPerms.unlockedMasjidIds.includes(m.id)) return true;
+    const kec = (m.kecamatan || '').trim().toLowerCase();
+    if (!kec) return false;
+    return editPerms.unlockedKecamatan.some((k) => k.trim().toLowerCase() === kec);
+  };
+
+  const canEditMasjid = (m: MasjidMushallaItem): boolean =>
+    canAssignRegister || isUnlockedForKua(m);
+
+  const toggleKecamatanUnlock = async (kecName: string) => {
+    if (!canAssignRegister) return;
+    const norm = kecName.trim().toLowerCase();
+    const exists = editPerms.unlockedKecamatan.some((k) => k.toLowerCase() === norm);
+    const next: KiblatEditPermissions = {
+      ...editPerms,
+      unlockedKecamatan: exists
+        ? editPerms.unlockedKecamatan.filter((k) => k.toLowerCase() !== norm)
+        : [...editPerms.unlockedKecamatan, kecName],
+    };
+    setSavingPerms(true);
+    const res = await saveKiblatEditPermissions(next);
+    setSavingPerms(false);
+    if (!res.success) {
+      onNotify('error', 'Gagal Mengubah Izin', res.error || 'Terjadi kesalahan.');
+      return;
+    }
+    setEditPerms(next);
+    onNotify(
+      'success',
+      exists ? 'Izin Edit Dikunci' : 'Izin Edit Dibuka',
+      exists
+        ? `Edit kalibrasi untuk Kecamatan ${kecName} dikunci dari Admin KUA.`
+        : `Admin KUA Kecamatan ${kecName} sekarang dapat mengedit kalibrasi.`
+    );
+  };
+
+  const toggleMasjidUnlock = async (m: MasjidMushallaItem) => {
+    if (!canAssignRegister) return;
+    const exists = editPerms.unlockedMasjidIds.includes(m.id);
+    const next: KiblatEditPermissions = {
+      ...editPerms,
+      unlockedMasjidIds: exists
+        ? editPerms.unlockedMasjidIds.filter((id) => id !== m.id)
+        : [...editPerms.unlockedMasjidIds, m.id],
+    };
+    setSavingPerms(true);
+    const res = await saveKiblatEditPermissions(next);
+    setSavingPerms(false);
+    if (!res.success) {
+      onNotify('error', 'Gagal Mengubah Izin', res.error || 'Terjadi kesalahan.');
+      return;
+    }
+    setEditPerms(next);
+    onNotify(
+      'success',
+      exists ? 'Izin Edit Dikunci' : 'Izin Edit Dibuka',
+      exists
+        ? `Edit kalibrasi "${m.nama_masjid}" dikunci dari Admin KUA.`
+        : `Admin KUA kini dapat mengedit "${m.nama_masjid}".`
+    );
+  };
 
   const getKiblatForMasjid = (m: MasjidMushallaItem): KiblatDataItem | undefined => {
     return (
@@ -583,14 +672,29 @@ export default function ArahKiblatTab({
     <div className="space-y-4">
       {/* Toolbar Aksi */}
       <div className="flex flex-wrap items-center justify-end gap-2">
-        <button
-          type="button"
-          onClick={onDownloadTemplateKiblat}
-          className="px-3.5 py-2 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold transition"
-        >
-          Template Excel Kiblat
-        </button>
-        {settings.showImportExcel && (
+        {canAssignRegister && (
+          <button
+            type="button"
+            onClick={() => setShowPermPanel((v) => !v)}
+            className={`px-3.5 py-2 rounded-xl border text-xs font-bold transition ${
+              showPermPanel
+                ? 'bg-amber-600 text-white border-amber-700'
+                : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300'
+            }`}
+          >
+            {showPermPanel ? 'Tutup Kontrol Izin KUA' : '🔐 Kontrol Izin Edit KUA'}
+          </button>
+        )}
+        {canAssignRegister && (
+          <button
+            type="button"
+            onClick={onDownloadTemplateKiblat}
+            className="px-3.5 py-2 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold transition"
+          >
+            Template Excel Kiblat
+          </button>
+        )}
+        {canAssignRegister && settings.showImportExcel && (
           <button
             type="button"
             onClick={onOpenImportKiblat}
@@ -599,14 +703,57 @@ export default function ArahKiblatTab({
             Import Excel Kiblat
           </button>
         )}
-        <button
-          type="button"
-          onClick={() => openCreateOrEdit()}
-          className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition"
-        >
-          + Input Kalibrasi Kiblat
-        </button>
+        {canAssignRegister && (
+          <button
+            type="button"
+            onClick={() => openCreateOrEdit()}
+            className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition"
+          >
+            + Input Kalibrasi Kiblat
+          </button>
+        )}
       </div>
+
+      {/* Panel Kontrol Izin Edit KUA per Kecamatan (Khusus Admin Bimas & Super Admin) */}
+      {canAssignRegister && showPermPanel && (
+        <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 className="text-xs font-bold text-amber-950 uppercase tracking-wide">
+                Buka / Kunci Tombol Edit Kalibrasi untuk Admin KUA (Per Kecamatan)
+              </h4>
+              <p className="text-[11px] text-amber-900/80">
+                Klik kecamatan untuk membuka atau mengunci akses edit sekaligus. Anda juga bisa membuka/mengunci per masjid langsung di tabel.
+              </p>
+            </div>
+            {savingPerms && (
+              <span className="text-[11px] font-bold text-amber-800">Menyimpan...</span>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {kecamatanOptions.map((kec) => {
+              const isOpen = editPerms.unlockedKecamatan.some(
+                (k) => k.toLowerCase() === kec.toLowerCase()
+              );
+              return (
+                <button
+                  key={kec}
+                  type="button"
+                  disabled={savingPerms}
+                  onClick={() => toggleKecamatanUnlock(kec)}
+                  className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition ${
+                    isOpen
+                      ? 'bg-emerald-600 text-white border-emerald-700 shadow-2xs'
+                      : 'bg-white text-gray-700 border-gray-300 hover:border-amber-400'
+                  }`}
+                >
+                  {isOpen ? '🔓' : '🔒'} {kec}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Ringkasan Statistik */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -855,13 +1002,34 @@ export default function ArahKiblatTab({
                         </td>
                         <td className="px-5 py-3.5 text-right whitespace-nowrap">
                           <div className="flex flex-col items-end gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => openCreateOrEdit(m)}
-                              className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold"
-                            >
-                              {k ? 'Edit Kalibrasi' : 'Input Kalibrasi'}
-                            </button>
+                            {canEditMasjid(m) ? (
+                              <button
+                                type="button"
+                                onClick={() => openCreateOrEdit(m)}
+                                className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold"
+                              >
+                                {k ? 'Edit Kalibrasi' : 'Input Kalibrasi'}
+                              </button>
+                            ) : (
+                              <span className="px-2.5 py-1 rounded-xl bg-gray-100 text-gray-500 border border-gray-200 text-[11px] font-semibold">
+                                🔒 Edit Terkunci
+                              </span>
+                            )}
+                            {canAssignRegister && (
+                              <button
+                                type="button"
+                                disabled={savingPerms}
+                                onClick={() => toggleMasjidUnlock(m)}
+                                className={`px-2.5 py-1 rounded-lg border text-[10px] font-bold transition ${
+                                  isUnlockedForKua(m)
+                                    ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                    : 'bg-gray-50 text-gray-600 border-gray-200 hover:bg-amber-50'
+                                }`}
+                                title="Buka/kunci izin edit Admin KUA untuk masjid ini"
+                              >
+                                {isUnlockedForKua(m) ? '🔓 KUA: Dibuka' : '🔒 KUA: Terkunci'}
+                              </button>
+                            )}
                             {canAssignRegister && k && (
                               <button
                                 type="button"
@@ -871,14 +1039,31 @@ export default function ArahKiblatTab({
                                 {k.nomor_register ? 'Ubah No. Reg' : 'Isi No. Register'}
                               </button>
                             )}
-                            {hasCert && (
-                              <button
-                                type="button"
-                                onClick={() => handleOpenSertifikat(m, k, idx)}
-                                className="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-2xs"
+                            {canAssignRegister ? (
+                              hasCert && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenSertifikat(m, k, idx)}
+                                  className="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-2xs"
+                                >
+                                  Kelola / Unduh Sertifikat
+                                </button>
+                              )
+                            ) : k?.file_sertifikat_final_url ? (
+                              <a
+                                href={k.file_sertifikat_final_url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-2xs inline-block"
                               >
                                 Unduh Sertifikat
-                              </button>
+                              </a>
+                            ) : (
+                              hasCert && (
+                                <span className="px-2.5 py-1 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">
+                                  Menunggu Sertifikat Final
+                                </span>
+                              )
                             )}
                           </div>
                         </td>
