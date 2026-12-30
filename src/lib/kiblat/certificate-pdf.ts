@@ -31,6 +31,13 @@ export interface SertifikatKiblatPayload {
   elevasiText?: string | null;
   catatan?: string | null;
   logoUrl?: string | null;
+  tteStatus?: string | null;
+  ttePejabatNama?: string | null;
+  ttePejabatNip?: string | null;
+  ttePejabatJabatan?: string | null;
+  tteApprovedAt?: string | null;
+  fileFinalUrl?: string | null;
+  fileFinalName?: string | null;
 }
 
 function buildPdfFromJpegBytes(jpegBytes: Uint8Array): Uint8Array {

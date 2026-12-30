@@ -665,6 +665,13 @@ export default function ArahKiblatTab({
           : null,
       statusPenyimpangan: k?.status_penyimpangan || null,
       catatan: k?.catatan || null,
+      tteStatus: k?.tte_status || 'MENUNGGU_TTE',
+      ttePejabatNama: (k as any)?.tte_pejabat_nama || null,
+      ttePejabatNip: (k as any)?.tte_pejabat_nip || null,
+      ttePejabatJabatan: (k as any)?.tte_pejabat_jabatan || null,
+      tteApprovedAt: (k as any)?.tte_approved_at || null,
+      fileFinalUrl: k?.file_sertifikat_final_url || null,
+      fileFinalName: k?.file_sertifikat_final_name || null,
     });
   };
 
@@ -1058,10 +1065,18 @@ export default function ArahKiblatTab({
                               >
                                 Unduh Sertifikat
                               </a>
+                            ) : k?.tte_status === 'DISETUJUI_INTERNAL' && hasCert ? (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenSertifikat(m, k, idx)}
+                                className="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-2xs"
+                              >
+                                Unduh Sertifikat
+                              </button>
                             ) : (
                               hasCert && (
                                 <span className="px-2.5 py-1 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">
-                                  Menunggu Sertifikat Final
+                                  Menunggu Persetujuan TTE
                                 </span>
                               )
                             )}
@@ -1495,6 +1510,8 @@ export default function ArahKiblatTab({
         onClose={() => setSertifikatData(null)}
         data={sertifikatData}
         pejabatUtama={pejabatUtamaList}
+        isReadOnlyKua={!canAssignRegister}
+        onStatusUpdated={onRefresh}
         onNotify={onNotify}
       />
     </div>

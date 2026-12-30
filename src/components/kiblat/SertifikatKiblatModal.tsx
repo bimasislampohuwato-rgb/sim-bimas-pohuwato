@@ -115,6 +115,8 @@ interface SertifikatKiblatModalProps {
   onClose: () => void;
   data: SertifikatKiblatPayload | null;
   pejabatUtama?: PejabatUtamaItem[];
+  isReadOnlyKua?: boolean;
+  onStatusUpdated?: () => Promise<void> | void;
   onNotify?: (type: 'success' | 'error', title: string, message: string) => void;
 }
 
@@ -123,6 +125,8 @@ export default function SertifikatKiblatModal({
   onClose,
   data,
   pejabatUtama,
+  isReadOnlyKua = false,
+  onStatusUpdated,
   onNotify,
 }: SertifikatKiblatModalProps) {
   const { settings } = useSystemSettings();
@@ -156,11 +160,23 @@ export default function SertifikatKiblatModal({
   const [finalPdfName, setFinalPdfName] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !data) return;
     let active = true;
-    setTteApprovedInfo(null);
-    setFinalPdfUrl(null);
-    setFinalPdfName(null);
+
+    // Muat status TTE & PDF final tersimpan dari database (agar tidak reset saat refresh)
+    if (data.tteStatus === 'DISETUJUI_INTERNAL' || data.tteApprovedAt) {
+      const tgl = data.tteApprovedAt
+        ? new Date(data.tteApprovedAt).toLocaleString('id-ID')
+        : '';
+      setTteApprovedInfo(
+        `Disetujui oleh ${data.ttePejabatNama || data.ttePejabatJabatan || 'Pejabat'}${tgl ? ` (${tgl})` : ''}`
+      );
+    } else {
+      setTteApprovedInfo(null);
+    }
+    setFinalPdfUrl(data.fileFinalUrl || null);
+    setFinalPdfName(data.fileFinalName || null);
+
     getKemenagKopAndPejabat()
       .then((res) => {
         if (!active) return;
@@ -180,7 +196,7 @@ export default function SertifikatKiblatModal({
     return () => {
       active = false;
     };
-  }, [open]);
+  }, [open, data]);
 
   if (!open || !data) return null;
 
@@ -222,10 +238,11 @@ export default function SertifikatKiblatModal({
     setTteApprovedInfo(
       `Disetujui oleh ${namaPejabatTtd || jabatanKepala} (${new Date().toLocaleString('id-ID')})`
     );
+    await onStatusUpdated?.();
     onNotify?.(
       'success',
       'TTE Internal Disetujui',
-      `Sertifikat ${data.nomorRegister} resmi disetujui untuk diterbitkan.`
+      `Sertifikat ${data.nomorRegister} resmi disetujui untuk diterbitkan dan kini dapat diunduh Admin KUA.`
     );
   };
 
@@ -254,6 +271,7 @@ export default function SertifikatKiblatModal({
       }
       setFinalPdfUrl(upJson.url);
       setFinalPdfName(upJson.name || file.name);
+      await onStatusUpdated?.();
       onNotify?.(
         'success',
         'PDF Final TTE BSrE Tersimpan',
@@ -301,34 +319,43 @@ export default function SertifikatKiblatModal({
            <div style="font-weight:700;text-decoration:underline;">${esc(namaPejabatTtd || '............................................')}</div>
            <div>NIP. ${esc(nipPejabatTtd || '..............................')}</div>`;
 
+    const alamatText = (() => {
+      const al = String(data.alamatLengkap || '-').trim();
+      const kec = String(data.kecamatan || '').trim();
+      if (!kec || al.toLowerCase().includes(kec.toLowerCase())) return al;
+      return `${al} • Kec. ${kec}`;
+    })();
+
     const html = `<!doctype html>
 <html lang="id">
 <head>
   <meta charset="utf-8" />
   <title>Sertifikat Arah Kiblat - ${esc(data.namaLembaga || '')}</title>
   <style>
-    @page { size: A4 landscape; margin: 12mm; }
+    @page { size: A4 landscape; margin: 10mm; }
     * { box-sizing: border-box; }
     body { font-family: '${esc(kopKemenag.style.baris_1.fontFamily)}', serif; margin: 0; color: #111827; background: #fff; }
-    .frame { border: 6px double #065f46; padding: 18px 28px; height: 100%; display: flex; flex-direction: column; justify-content: space-between; }
-    .kop { display: flex; align-items: center; gap: 16px; border-bottom: 3px double #064e3b; padding-bottom: 10px; }
-    .kop img { width: 64px; height: 64px; object-fit: contain; }
+    .frame { border: 6px double #065f46; padding: 24px 36px; height: 188mm; display: flex; flex-direction: column; justify-content: space-between; }
+    .kop { display: flex; align-items: center; gap: 18px; border-bottom: 3px double #064e3b; padding-bottom: 12px; }
+    .kop img { width: 70px; height: 70px; object-fit: contain; }
     .kop-text { flex: 1; text-align: center; }
-    .title { text-align: center; margin: 14px 0 10px; }
-    .title h1 { margin: 0; font-size: 20pt; color: #064e3b; letter-spacing: 1px; text-transform: uppercase; }
-    .title p { margin: 3px 0 0; font-size: 10.5pt; color: #374151; }
-    .target { text-align: center; margin: 8px 0 12px; }
-    .target h2 { margin: 2px 0; font-size: 18pt; color: #111827; }
-    .target p { margin: 0; font-size: 10.5pt; color: #374151; }
-    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 10px; padding: 10px 16px; font-size: 10pt; }
-    .row { display: flex; justify-content: space-between; border-bottom: 1px dashed #d1fae5; padding: 3px 0; }
-    .footer { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 14px; font-size: 10pt; }
-    .qr-verify { display: flex; align-items: center; gap: 10px; }
-    .qr-verify img { width: 76px; height: 76px; border: 1px solid #cbd5e1; padding: 2px; }
+    .title { text-align: center; margin: 18px 0 12px; }
+    .title h1 { margin: 0; font-size: 23pt; color: #064e3b; letter-spacing: 1.5px; text-transform: uppercase; }
+    .title p { margin: 5px 0 0; font-size: 11pt; color: #374151; }
+    .target { text-align: center; margin: 10px 0 16px; }
+    .target h2 { margin: 4px 0; font-size: 21pt; color: #111827; letter-spacing: 0.5px; }
+    .target p { margin: 0; font-size: 11pt; color: #374151; }
+    .grid { display: grid; grid-template-columns: 1.2fr 0.8fr; column-gap: 28px; background: #ecfdf5; border: 1.5px solid #a7f3d0; border-radius: 12px; padding: 14px 22px; font-size: 10.5pt; }
+    .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-bottom: 1px dashed #a7f3d0; padding: 5px 0; }
+    .row:last-child { border-bottom: none; }
+    .row strong { white-space: nowrap; }
+    .footer { display: flex; justify-content: space-between; align-items: flex-end; padding-top: 16px; font-size: 10.5pt; }
+    .qr-verify { display: flex; align-items: center; gap: 12px; }
+    .qr-verify img { width: 84px; height: 84px; border: 1px solid #cbd5e1; padding: 3px; }
     .signer { width: 42%; text-align: left; }
-    .tte-box { display: flex; align-items: center; gap: 10px; border: 1px solid #065f46; border-radius: 8px; padding: 6px 8px; margin-top: 6px; background: #f0fdf4; }
-    .tte-box img { width: 52px; height: 52px; }
-    .tte-note { font-size: 8.5pt; line-height: 1.3; }
+    .tte-box { display: flex; align-items: center; gap: 10px; border: 1.5px solid #065f46; border-radius: 8px; padding: 8px 10px; margin-top: 8px; background: #f0fdf4; }
+    .tte-box img { width: 58px; height: 58px; flex-shrink: 0; }
+    .tte-note { font-size: 8.8pt; line-height: 1.35; }
   </style>
 </head>
 <body>
@@ -352,7 +379,7 @@ export default function SertifikatKiblatModal({
       <div class="target">
         <p>Dengan ini menerangkan bahwa telah dilakukan kalibrasi / pengukuran arah kiblat pada ${esc(jenisLabel)}:</p>
         <h2>${esc(data.namaLembaga || '-')}</h2>
-        <p>${esc(data.alamatLengkap || '-')} ${data.kecamatan ? `• Kec. ${esc(data.kecamatan)}` : ''} • ID SIMAS: <strong>${esc(data.idSimas || '-')}</strong></p>
+        <p>${esc(alamatText)} • ID SIMAS: <strong>${esc(data.idSimas || '-')}</strong></p>
       </div>
 
       <div class="grid">
@@ -372,7 +399,7 @@ export default function SertifikatKiblatModal({
     <div class="footer">
       <div class="qr-verify">
         ${qrDataUrl ? `<img src="${qrDataUrl}" alt="QR Verifikasi" />` : ''}
-        <div style="font-size:8.5pt;color:#374151;">
+        <div style="font-size:9pt;color:#374151;line-height:1.4;">
           <strong>Verifikasi Sertifikat</strong><br/>
           Kode: <span style="font-family:monospace;font-weight:700;">${esc(data.kodeVerifikasi || '-')}</span>
         </div>
@@ -514,7 +541,8 @@ export default function SertifikatKiblatModal({
           </div>
         </div>
 
-        {/* Pengaturan TTD (TTE vs Manual) & Pejabat Penandatangan */}
+        {/* Pengaturan TTD (Khusus Admin Bimas & Super Admin) */}
+        {!isReadOnlyKua && (
         <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[11px] font-bold uppercase text-slate-600">Model TTD:</span>
@@ -573,8 +601,10 @@ export default function SertifikatKiblatModal({
             </Link>
           </div>
         </div>
+        )}
 
-        {/* Alur Persetujuan TTE Internal & Upload PDF Final Hasil TTE BSrE */}
+        {/* Alur Persetujuan TTE Internal & Upload PDF Final Hasil TTE BSrE (Khusus Admin Bimas) */}
+        {!isReadOnlyKua && (
         <div className="bg-emerald-50/60 border border-emerald-200 rounded-xl p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -645,8 +675,10 @@ export default function SertifikatKiblatModal({
             </label>
           </div>
         </div>
+        )}
 
-        {/* Pemilih 3 Template */}
+        {/* Pemilih 3 Template (Khusus Admin Bimas & Super Admin) */}
+        {!isReadOnlyKua && (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500 mr-1">
             Pilih Template:
@@ -676,6 +708,7 @@ export default function SertifikatKiblatModal({
             );
           })}
         </div>
+        )}
 
         {/* PRATINJAU TEMPLATE 2: MODERN MINIMALIS */}
         {template === 'modern' && (
