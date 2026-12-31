@@ -37,13 +37,19 @@ export function KebimasislamanMenu({
   const isLaporanRoute = pathname.startsWith('/admin/kebimasislaman/laporan');
   const isMajelisTaklimRoute = pathname.startsWith('/admin/kebimasislaman/majelis-taklim');
   const isPengukuranKiblatRoute = pathname.startsWith('/admin/kebimasislaman/pengukuran-kiblat');
+  const isOrmasRoute = pathname.startsWith('/admin/kebimasislaman/ormas-islam');
+  const isKonflikRoute = pathname.startsWith('/admin/kebimasislaman/deteksi-konflik');
+  const isPahamRoute = pathname.startsWith('/admin/kebimasislaman/paham-aliran');
   const isMasjidRoute =
     pathname.startsWith('/admin/kebimasislaman') &&
     !isRohaniwanRoute &&
     !isLayananSimasRoute &&
     !isLaporanRoute &&
     !isMajelisTaklimRoute &&
-    !isPengukuranKiblatRoute;
+    !isPengukuranKiblatRoute &&
+    !isOrmasRoute &&
+    !isKonflikRoute &&
+    !isPahamRoute;
 
   if (!canManageMasjid) return null;
 
@@ -138,6 +144,42 @@ export function KebimasislamanMenu({
         }`}
       >
         <span>• Layanan Rohaniwan & Pembaca Doa</span>
+      </Link>
+
+      <Link
+        href="/admin/kebimasislaman/ormas-islam"
+        onClick={() => onItemClick?.()}
+        className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition ${
+          isOrmasRoute
+            ? 'bg-emerald-600 text-white font-bold shadow-sm'
+            : 'text-emerald-200/90 hover:bg-emerald-800/40 hover:text-white'
+        }`}
+      >
+        <span>• Ormas Keagamaan Islam</span>
+      </Link>
+
+      <Link
+        href="/admin/kebimasislaman/deteksi-konflik"
+        onClick={() => onItemClick?.()}
+        className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition ${
+          isKonflikRoute
+            ? 'bg-emerald-600 text-white font-bold shadow-sm'
+            : 'text-emerald-200/90 hover:bg-emerald-800/40 hover:text-white'
+        }`}
+      >
+        <span>• Deteksi Dini Konflik</span>
+      </Link>
+
+      <Link
+        href="/admin/kebimasislaman/paham-aliran"
+        onClick={() => onItemClick?.()}
+        className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition ${
+          isPahamRoute
+            ? 'bg-emerald-600 text-white font-bold shadow-sm'
+            : 'text-emerald-200/90 hover:bg-emerald-800/40 hover:text-white'
+        }`}
+      >
+        <span>• Paham & Aliran Keagamaan</span>
       </Link>
 
       <Link

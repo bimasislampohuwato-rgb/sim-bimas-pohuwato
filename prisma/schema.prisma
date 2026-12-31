@@ -1075,6 +1075,125 @@ model layanan_pengukuran_kiblat {
   @@schema("public")
 }
 
+model ormas_islam {
+  id                              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  no_urut                         Int?
+  nomor                           String?  @unique
+  nama_lembaga                    String
+  bidang                          String?
+  nama_ketua                      String?
+  pendidikan_ketua                String?
+  afiliasi                        String?
+  tahun_berdiri                   Int?
+  kualifikasi_pendidikan_pengurus String?
+  latar_pendidikan_pengurus       String?
+  jumlah_pengurus_l               Int?     @default(0)
+  jumlah_pengurus_p               Int?     @default(0)
+  sumber_dana                     String?
+  struktur_organisasi             String?
+  izin_organisasi                 String?
+  no_akte_notaris                 String?
+  instansi_mengeluarkan           String?
+  rekening_bank                   String?
+  nama_bank                       String?
+  no_rekening                     String?
+  provinsi                        String?  @default("GORONTALO")
+  kabupaten_kota                  String?  @default("KAB. POHUWATO")
+  kecamatan                       String?
+  alamat                          String?
+  situasi                         String?
+  topografi                       String?
+  geografi                        String?
+  transportasi                    String?
+  status_tanah                    String?
+  nomor_sertifikat                String?
+  luas_tanah                      String?
+  luas_bangunan                   String?
+  papan_tulis                     String?
+  lemari_arsip                    String?
+  meja_kursi                      String?
+  unit_komputer                   String?
+  alas_tikar                      String?
+  papan_nama                      String?
+  latar_belakang                  String?
+  tujuan_berdiri                  String?
+  visi                            String?
+  misi                            String?
+  status_keaktifan                String   @default("Aktif")
+  sk_url                          String?
+  sk_name                         String?
+  foto_url                        String?
+  foto_name                       String?
+  created_by                      String?  @db.Uuid
+  created_at                      DateTime @default(now()) @db.Timestamptz(6)
+  updated_at                      DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([kecamatan], map: "idx_ormas_islam_kecamatan")
+  @@index([nama_lembaga], map: "idx_ormas_islam_nama")
+  @@schema("public")
+}
+
+model deteksi_dini_konflik {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  kode_laporan     String?  @unique
+  tanggal_temuan   DateTime @default(dbgenerated("CURRENT_DATE")) @db.Date
+  kecamatan        String?
+  desa_kelurahan   String?
+  lokasi_spesifik  String?
+  sumber_informasi String?
+  kategori_isu     String?
+  tingkat_risiko   String   @default("Rendah")
+  judul_isu        String
+  kronologi        String?
+  pihak_terkait    String?
+  tindak_lanjut    String?
+  pihak_koordinasi String?
+  status           String   @default("Pantauan")
+  file_bukti_url   String?
+  file_bukti_name  String?
+  pj_nama          String?
+  pj_nip           String?
+  kasi_nama        String?
+  kasi_nip         String?
+  created_by       String?  @db.Uuid
+  created_at       DateTime @default(now()) @db.Timestamptz(6)
+  updated_at       DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([tanggal_temuan(sort: Desc), created_at(sort: Desc)], map: "idx_ddk_tanggal")
+  @@index([tingkat_risiko], map: "idx_ddk_risiko")
+  @@index([kecamatan], map: "idx_ddk_kecamatan")
+  @@schema("public")
+}
+
+model paham_aliran_keagamaan {
+  id                  String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nama_aliran         String
+  kategori            String   @default("Keagamaan")
+  pimpinan_tokoh      String?
+  tahun_muncul        Int?
+  kecamatan           String?
+  desa_kelurahan      String?
+  alamat_titik_kumpul String?
+  jumlah_pengikut     Int?     @default(0)
+  ciri_ajaran         String?
+  afiliasi_sumber     String?
+  status_pemantauan   String   @default("Dalam Pemantauan")
+  catatan_pembinaan   String?
+  file_dokumen_url    String?
+  file_dokumen_name   String?
+  pj_nama             String?
+  pj_nip              String?
+  kasi_nama           String?
+  kasi_nip            String?
+  created_by          String?  @db.Uuid
+  created_at          DateTime @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([kecamatan], map: "idx_paham_aliran_kecamatan")
+  @@index([status_pemantauan], map: "idx_paham_aliran_status")
+  @@schema("public")
+}
+
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model masjid_mushalla {
   id                 String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
