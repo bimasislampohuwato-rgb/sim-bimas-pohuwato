@@ -62,6 +62,7 @@ export async function getLaporanPeriodikData(): Promise<{
       rohaniwanRes,
       kiblatRes,
       mtRes,
+      pkRes,
       profilRes,
       logoRes,
       kopStyleRes,
@@ -83,6 +84,10 @@ export async function getLaporanPeriodikData(): Promise<{
         .order('created_at', { ascending: false }),
       supabaseAdmin
         .from('layanan_majelis_taklim')
+        .select('*')
+        .order('created_at', { ascending: false }),
+      supabaseAdmin
+        .from('layanan_pengukuran_kiblat')
         .select('*')
         .order('created_at', { ascending: false }),
       supabaseAdmin.from('profil_kantor').select('*').order('jenis_unit', { ascending: true }).limit(100),
@@ -337,6 +342,64 @@ export async function getLaporanPeriodikData(): Promise<{
           targetSlaHK: meta.targetSlaHK,
           tepatWaktu: slaHK === null ? null : slaHK <= meta.targetSlaHK,
           petugasAtauPejabat: r.pejabat_nama || null,
+        });
+      }
+    }
+
+    // 5. Permohonan Pengukuran Arah Kiblat (Masjid Baru)
+    if (pkRes.error) {
+      if (isMissingTable(pkRes.error, 'layanan_pengukuran_kiblat')) {
+        warnings.push('Tabel layanan_pengukuran_kiblat belum dibuat di database.');
+      } else {
+        throw pkRes.error;
+      }
+    } else {
+      for (const r of pkRes.data || []) {
+        if (!isSuperAdmin && r.created_by !== auth.user.id) continue;
+        const meta = LAYANAN_LAPORAN_META.PENGUKURAN_KIBLAT_BARU;
+        const tglPermohonan =
+          toDateOnly(r.tanggal_berkas_lengkap) ||
+          toDateOnly(r.tanggal_surat_permohonan) ||
+          toDateOnly(r.created_at);
+        const tglTerbit = toDateOnly(r.tanggal_terbit_sertifikat) || toDateOnly(r.tanggal_pengukuran);
+        const isSelesai = r.status === 'Selesai';
+        const tglSelesai = isSelesai ? tglTerbit || toDateOnly(r.updated_at) : null;
+        const tglAcuan =
+          toDateOnly(r.tanggal_surat_permohonan) ||
+          toDateOnly(r.tanggal_pengukuran) ||
+          toDateOnly(r.created_at) ||
+          new Date().toISOString().slice(0, 10);
+
+        const slaHK =
+          isSelesai && tglPermohonan && tglSelesai
+            ? hitungHariKerja(tglPermohonan, tglSelesai)
+            : null;
+
+        rows.push({
+          id: `pk_${r.id}`,
+          layananKey: 'PENGUKURAN_KIBLAT_BARU',
+          layananLabel: meta.label,
+          tanggalAcuan: tglAcuan,
+          tanggalPermohonan: toDateOnly(r.tanggal_surat_permohonan) || tglPermohonan,
+          tanggalSelesai: tglSelesai,
+          pemohonAtauObjek: String(r.nama_masjid || '-'),
+          detailSingkat: [
+            r.jenis_lembaga === 'MUSHALLA' ? 'Mushalla Baru' : 'Masjid Baru',
+            r.kecamatan ? `Kec. ${r.kecamatan}` : null,
+            r.azimut_kiblat !== null && r.azimut_kiblat !== undefined
+              ? `Kiblat: ${r.azimut_kiblat}°`
+              : null,
+          ]
+            .filter(Boolean)
+            .join(' • '),
+          nomorDokumen: r.nomor_register || r.nomor_surat_permohonan || null,
+          kecamatan: r.kecamatan || null,
+          status: String(r.status || 'Menunggu Pengukuran'),
+          isSelesai,
+          slaHariKerja: slaHK,
+          targetSlaHK: meta.targetSlaHK,
+          tepatWaktu: slaHK === null ? null : slaHK <= meta.targetSlaHK,
+          petugasAtauPejabat: r.petugas_pengukur || r.pejabat_nama || null,
         });
       }
     }

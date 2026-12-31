@@ -49,6 +49,7 @@ const SERVICE_KEYS: Array<Exclude<JenisLayananLaporan, 'ALL'>> = [
   'SURAT_KETERANGAN',
   'REKOMENDASI',
   'ROHANIWAN',
+  'PENGUKURAN_KIBLAT_BARU',
   'ARAH_KIBLAT',
   'SKT_MT_BARU',
   'SKT_MT_PERPANJANGAN',

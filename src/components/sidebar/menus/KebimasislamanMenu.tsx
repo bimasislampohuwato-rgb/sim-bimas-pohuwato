@@ -36,12 +36,14 @@ export function KebimasislamanMenu({
   const isLayananSimasRoute = pathname.startsWith('/admin/kebimasislaman/layanan-simas');
   const isLaporanRoute = pathname.startsWith('/admin/kebimasislaman/laporan');
   const isMajelisTaklimRoute = pathname.startsWith('/admin/kebimasislaman/majelis-taklim');
+  const isPengukuranKiblatRoute = pathname.startsWith('/admin/kebimasislaman/pengukuran-kiblat');
   const isMasjidRoute =
     pathname.startsWith('/admin/kebimasislaman') &&
     !isRohaniwanRoute &&
     !isLayananSimasRoute &&
     !isLaporanRoute &&
-    !isMajelisTaklimRoute;
+    !isMajelisTaklimRoute &&
+    !isPengukuranKiblatRoute;
 
   if (!canManageMasjid) return null;
 
@@ -87,6 +89,18 @@ export function KebimasislamanMenu({
               </Link>
             );
           })}
+
+          <Link
+            href="/admin/kebimasislaman/pengukuran-kiblat"
+            onClick={() => onItemClick?.()}
+            className={`block px-2.5 py-1.5 rounded-lg text-[11px] transition ${
+              isPengukuranKiblatRoute
+                ? 'bg-emerald-600 text-white font-bold shadow-sm'
+                : 'text-emerald-300/80 hover:bg-emerald-800/40 hover:text-white'
+            }`}
+          >
+            ◦ Permohonan Pengukuran Kiblat
+          </Link>
 
           <Link
             href="/admin/kebimasislaman/layanan-simas"

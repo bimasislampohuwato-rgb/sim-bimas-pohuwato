@@ -8,6 +8,7 @@ export type JenisLayananLaporan =
   | 'REKOMENDASI'
   | 'ROHANIWAN'
   | 'ARAH_KIBLAT'
+  | 'PENGUKURAN_KIBLAT_BARU'
   | 'SKT_MT_BARU'
   | 'SKT_MT_PERPANJANGAN';
 
@@ -46,10 +47,17 @@ export const LAYANAN_LAPORAN_META: Record<
   },
   ARAH_KIBLAT: {
     key: 'ARAH_KIBLAT',
-    label: 'Pengukuran Arah Kiblat',
-    shortLabel: 'Arah Kiblat',
+    label: 'Program Kalibrasi Arah Kiblat',
+    shortLabel: 'Kalibrasi Kiblat',
     targetSlaHK: 2,
     badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+  },
+  PENGUKURAN_KIBLAT_BARU: {
+    key: 'PENGUKURAN_KIBLAT_BARU',
+    label: 'Pengukuran Arah Kiblat (Masjid Baru)',
+    shortLabel: 'Ukur Kiblat Baru',
+    targetSlaHK: 2,
+    badgeClass: 'bg-lime-50 text-lime-800 border-lime-200',
   },
   SKT_MT_BARU: {
     key: 'SKT_MT_BARU',

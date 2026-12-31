@@ -1024,6 +1024,57 @@ model masjid_arah_kiblat {
   @@schema("public")
 }
 
+model layanan_pengukuran_kiblat {
+  id                         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nama_masjid                String
+  jenis_lembaga              String    @default("MASJID")
+  kecamatan                  String?
+  desa_kelurahan             String?
+  alamat                     String?
+  nama_pemohon               String?
+  no_hp_pemohon              String?
+  nomor_surat_permohonan     String?
+  tanggal_surat_permohonan   DateTime? @db.Date
+  tanggal_berkas_lengkap     DateTime? @db.Date
+  nomor_tiket_ptsp           String?
+  file_surat_permohonan_url  String?
+  file_surat_permohonan_name String?
+  persyaratan_checklist      Json      @default("[]")
+  latitude                   Float?
+  longitude                  Float?
+  lintang_utara              String?
+  bujur_timur                String?
+  elevasi_tempat             Float?
+  azimut_bangunan            Float?
+  azimut_kiblat              Float?
+  penyimpangan               Float?
+  tanggal_pengukuran         DateTime? @db.Date
+  petugas_pengukur           String?
+  foto_pengukuran_url        String?
+  foto_pengukuran_name       String?
+  nomor_register             String?
+  tanggal_terbit_sertifikat  DateTime? @db.Date
+  pejabat_nama               String?
+  pejabat_nip                String?
+  pejabat_jabatan            String?
+  status_pejabat             String    @default("Definitif")
+  file_final_url             String?
+  file_final_name            String?
+  status                     String    @default("Menunggu Pengukuran")
+  catatan                    String?
+  pj_nama                    String?
+  pj_nip                     String?
+  kasi_nama                  String?
+  kasi_nip                   String?
+  created_by                 String?   @db.Uuid
+  created_at                 DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at                 DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([status], map: "idx_layanan_pk_status")
+  @@index([tanggal_surat_permohonan(sort: Desc), created_at(sort: Desc)], map: "idx_layanan_pk_tgl_permohonan")
+  @@schema("public")
+}
+
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model masjid_mushalla {
   id                 String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
