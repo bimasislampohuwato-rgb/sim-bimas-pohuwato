@@ -61,6 +61,7 @@ export async function getLaporanPeriodikData(): Promise<{
       simasRes,
       rohaniwanRes,
       kiblatRes,
+      mtRes,
       profilRes,
       logoRes,
       kopStyleRes,
@@ -78,6 +79,10 @@ export async function getLaporanPeriodikData(): Promise<{
         .order('created_at', { ascending: false }),
       supabaseAdmin
         .from('masjid_arah_kiblat')
+        .select('*')
+        .order('created_at', { ascending: false }),
+      supabaseAdmin
+        .from('layanan_majelis_taklim')
         .select('*')
         .order('created_at', { ascending: false }),
       supabaseAdmin.from('profil_kantor').select('*').order('jenis_unit', { ascending: true }).limit(100),
@@ -275,6 +280,63 @@ export async function getLaporanPeriodikData(): Promise<{
           targetSlaHK: meta.targetSlaHK,
           tepatWaktu: slaHK === null ? null : slaHK <= meta.targetSlaHK,
           petugasAtauPejabat: r.tte_pejabat_nama || null,
+        });
+      }
+    }
+
+    // 4. SKT Majelis Taklim Baru & Perpanjangan
+    if (mtRes.error) {
+      if (isMissingTable(mtRes.error, 'layanan_majelis_taklim')) {
+        warnings.push('Tabel layanan_majelis_taklim belum dibuat di database.');
+      } else {
+        throw mtRes.error;
+      }
+    } else {
+      for (const r of mtRes.data || []) {
+        if (!isSuperAdmin && r.created_by !== auth.user.id) continue;
+        const layananKey =
+          r.jenis_layanan === 'PERPANJANGAN' ? 'SKT_MT_PERPANJANGAN' : 'SKT_MT_BARU';
+        const meta = LAYANAN_LAPORAN_META[layananKey];
+        const tglPermohonan =
+          toDateOnly(r.tanggal_berkas_lengkap) ||
+          toDateOnly(r.tanggal_surat_permohonan) ||
+          toDateOnly(r.created_at);
+        const tglTerbit = toDateOnly(r.tanggal_terbit_skt);
+        const isSelesai = r.status === 'Selesai';
+        const tglSelesai = isSelesai ? tglTerbit || toDateOnly(r.updated_at) : null;
+        const tglAcuan =
+          toDateOnly(r.tanggal_surat_permohonan) ||
+          tglTerbit ||
+          toDateOnly(r.created_at) ||
+          new Date().toISOString().slice(0, 10);
+
+        const slaHK =
+          isSelesai && tglPermohonan && tglSelesai
+            ? hitungHariKerja(tglPermohonan, tglSelesai)
+            : null;
+
+        rows.push({
+          id: `mt_${r.id}`,
+          layananKey,
+          layananLabel: meta.label,
+          tanggalAcuan: tglAcuan,
+          tanggalPermohonan: toDateOnly(r.tanggal_surat_permohonan) || tglPermohonan,
+          tanggalSelesai: tglSelesai,
+          pemohonAtauObjek: String(r.nama_majelis_taklim || r.nama_pemohon || '-'),
+          detailSingkat: [
+            r.ketua_pimpinan ? `Ketua: ${r.ketua_pimpinan}` : null,
+            r.kecamatan ? `Kec. ${r.kecamatan}` : null,
+          ]
+            .filter(Boolean)
+            .join(' • '),
+          nomorDokumen: r.nomor_skt_baru || r.nomor_surat_keluar || r.nomor_surat_permohonan || null,
+          kecamatan: r.kecamatan || null,
+          status: String(r.status || 'Draft'),
+          isSelesai,
+          slaHariKerja: slaHK,
+          targetSlaHK: meta.targetSlaHK,
+          tepatWaktu: slaHK === null ? null : slaHK <= meta.targetSlaHK,
+          petugasAtauPejabat: r.pejabat_nama || null,
         });
       }
     }

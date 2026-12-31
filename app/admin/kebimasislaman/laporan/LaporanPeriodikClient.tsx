@@ -50,6 +50,8 @@ const SERVICE_KEYS: Array<Exclude<JenisLayananLaporan, 'ALL'>> = [
   'REKOMENDASI',
   'ROHANIWAN',
   'ARAH_KIBLAT',
+  'SKT_MT_BARU',
+  'SKT_MT_PERPANJANGAN',
 ];
 
 export default function LaporanPeriodikClient({

@@ -35,11 +35,13 @@ export function KebimasislamanMenu({
   const isRohaniwanRoute = pathname.startsWith('/admin/kebimasislaman/rohaniwan');
   const isLayananSimasRoute = pathname.startsWith('/admin/kebimasislaman/layanan-simas');
   const isLaporanRoute = pathname.startsWith('/admin/kebimasislaman/laporan');
+  const isMajelisTaklimRoute = pathname.startsWith('/admin/kebimasislaman/majelis-taklim');
   const isMasjidRoute =
     pathname.startsWith('/admin/kebimasislaman') &&
     !isRohaniwanRoute &&
     !isLayananSimasRoute &&
-    !isLaporanRoute;
+    !isLaporanRoute &&
+    !isMajelisTaklimRoute;
 
   if (!canManageMasjid) return null;
 
@@ -99,6 +101,18 @@ export function KebimasislamanMenu({
           </Link>
         </div>
       )}
+
+      <Link
+        href="/admin/kebimasislaman/majelis-taklim"
+        onClick={() => onItemClick?.()}
+        className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition ${
+          isMajelisTaklimRoute
+            ? 'bg-emerald-600 text-white font-bold shadow-sm'
+            : 'text-emerald-200/90 hover:bg-emerald-800/40 hover:text-white'
+        }`}
+      >
+        <span>• Majelis Taklim & SKT</span>
+      </Link>
 
       <Link
         href="/admin/kebimasislaman/rohaniwan"

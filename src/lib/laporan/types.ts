@@ -7,7 +7,9 @@ export type JenisLayananLaporan =
   | 'SURAT_KETERANGAN'
   | 'REKOMENDASI'
   | 'ROHANIWAN'
-  | 'ARAH_KIBLAT';
+  | 'ARAH_KIBLAT'
+  | 'SKT_MT_BARU'
+  | 'SKT_MT_PERPANJANGAN';
 
 export interface LayananLaporanMeta {
   key: Exclude<JenisLayananLaporan, 'ALL'>;
@@ -48,6 +50,20 @@ export const LAYANAN_LAPORAN_META: Record<
     shortLabel: 'Arah Kiblat',
     targetSlaHK: 2,
     badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+  },
+  SKT_MT_BARU: {
+    key: 'SKT_MT_BARU',
+    label: 'SKT Majelis Taklim Baru',
+    shortLabel: 'SKT MT Baru',
+    targetSlaHK: 1,
+    badgeClass: 'bg-cyan-50 text-cyan-800 border-cyan-200',
+  },
+  SKT_MT_PERPANJANGAN: {
+    key: 'SKT_MT_PERPANJANGAN',
+    label: 'Perpanjangan SKT Majelis Taklim',
+    shortLabel: 'Perpanjangan MT',
+    targetSlaHK: 1,
+    badgeClass: 'bg-purple-50 text-purple-800 border-purple-200',
   },
 };
 

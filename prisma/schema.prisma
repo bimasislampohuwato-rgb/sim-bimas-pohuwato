@@ -923,11 +923,64 @@ model majelis_taklim {
   tiktok                String?
   sk_pengurus_url       String?
   foto_kegiatan_url     String?
+  tanggal_terbit_skt    DateTime? @db.Date
+  tanggal_berakhir_skt  DateTime? @db.Date
   created_at            DateTime? @default(now()) @db.Timestamptz(6)
   updated_at            DateTime? @default(now()) @db.Timestamptz(6)
 
   @@index([kecamatan], map: "idx_majelis_taklim_kecamatan")
   @@index([nama_majelis_taklim], map: "idx_majelis_taklim_nama")
+  @@schema("public")
+}
+
+model layanan_majelis_taklim {
+  id                         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  jenis_layanan              String    @default("SKT_BARU")
+  majelis_id                 String?   @db.Uuid
+  nama_majelis_taklim        String
+  ketua_pimpinan             String?
+  tahun_berdiri              Int?
+  kecamatan                  String?
+  kelurahan                  String?
+  alamat                     String?
+  jumlah_jamaah_fix          Int?
+  nomor_skt_lama             String?
+  tanggal_berakhir_lama      DateTime? @db.Date
+  nama_pemohon               String?
+  nomor_surat_permohonan     String?
+  tanggal_surat_permohonan   DateTime? @db.Date
+  tanggal_berkas_lengkap     DateTime? @db.Date
+  nomor_tiket_ptsp           String?
+  file_surat_permohonan_url  String?
+  file_surat_permohonan_name String?
+  persyaratan_checklist      Json      @default("[]")
+  file_simpenais_url         String?
+  file_simpenais_name        String?
+  nomor_skt_baru             String?
+  nomor_surat_keluar         String?
+  tanggal_terbit_skt         DateTime? @db.Date
+  tanggal_berakhir_skt       DateTime? @db.Date
+  unit_key_penerbit          String?
+  pejabat_nama               String?
+  pejabat_nip                String?
+  pejabat_jabatan            String?
+  status_pejabat             String    @default("Definitif")
+  file_final_url             String?
+  file_final_name            String?
+  status                     String    @default("Draft")
+  catatan                    String?
+  pj_nama                    String?
+  pj_nip                     String?
+  kasi_nama                  String?
+  kasi_nip                   String?
+  created_by                 String?   @db.Uuid
+  created_at                 DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at                 DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([jenis_layanan], map: "idx_layanan_mt_jenis")
+  @@index([status], map: "idx_layanan_mt_status")
+  @@index([tanggal_surat_permohonan(sort: Desc)], map: "idx_layanan_mt_tgl_permohonan")
+  @@index([tanggal_terbit_skt(sort: Desc), created_at(sort: Desc)], map: "idx_layanan_mt_tgl_terbit")
   @@schema("public")
 }
 
